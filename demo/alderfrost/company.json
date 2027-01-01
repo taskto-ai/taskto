@@ -1,0 +1,92 @@
+{
+  "name": "Alderfrost Kitchen Services",
+  "presenter": "maya",
+  "people": [
+    {
+      "key": "maya",
+      "name": "Maya Okafor",
+      "email": "maya@alderfrost.example",
+      "role": "admin",
+      "home": [
+        { "app": "support-requests", "widget": "support_requests" },
+        { "app": "sales-pipeline", "widget": "pipeline" },
+        { "app": "team-tasks", "widget": "tasks" },
+        { "app": "inspection", "widget": "failures" },
+        { "app": "support-requests", "pin": true },
+        { "app": "sales-pipeline", "pin": true },
+        { "app": "inspection", "pin": true }
+      ]
+    },
+    {
+      "key": "daniel",
+      "name": "Daniel Reyes",
+      "email": "daniel@alderfrost.example",
+      "role": "member",
+      "home": [
+        { "app": "sales-pipeline", "widget": "pipeline" },
+        { "app": "quotes", "widget": "quotes" }
+      ]
+    },
+    {
+      "key": "priya",
+      "name": "Priya Nair",
+      "email": "priya@alderfrost.example",
+      "role": "member",
+      "home": [
+        { "app": "support-requests", "widget": "support_requests" },
+        { "app": "equipment-checkout", "widget": "checked_out" },
+        { "app": "support-requests", "pin": true }
+      ]
+    },
+    {
+      "key": "tom",
+      "name": "Tom Whitlock",
+      "email": "tom@alderfrost.example",
+      "role": "member",
+      "home": [
+        { "app": "inspection", "widget": "failures" },
+        { "app": "support-requests", "widget": "support_requests" },
+        { "app": "inspection", "pin": true },
+        { "app": "equipment-checkout", "pin": true }
+      ]
+    },
+    {
+      "key": "lucia",
+      "name": "Lucía Fernández",
+      "email": "lucia@alderfrost.example",
+      "role": "member",
+      "home": [
+        { "app": "sales-pipeline", "widget": "pipeline" },
+        { "app": "customers", "widget": "customers" },
+        { "app": "quotes", "pin": true }
+      ]
+    },
+    {
+      "key": "sam",
+      "name": "Sam Bouchard",
+      "email": "sam@alderfrost.example",
+      "role": "member",
+      "home": [
+        { "app": "expense-tracker", "widget": "spending" },
+        { "app": "suppliers", "widget": "suppliers" },
+        { "app": "expense-tracker", "pin": true }
+      ]
+    }
+  ],
+  "spaces": ["company", "service", "sales", "finance"],
+  "skills": ["customer-reply-en", "proposal-draft-en", "week-plan-en"],
+  "routines": [
+    {
+      "by": "maya",
+      "title": "Monday summary",
+      "prompt": "Look at the Service jobs board, the open support requests and the Opening Juniper Street Bistro board. Write a short summary for Maya: what is urgent, what is late, what is waiting for someone outside the company, and the three things to do first this week. Name the card or request behind each point.",
+      "calendar": { "days": ["mon"], "at": "07:30", "time_zone": "America/New_York" }
+    }
+  ],
+  "hidden": [
+    { "person": "tom", "space": "finance" },
+    { "person": "tom", "space": "sales" },
+    { "person": "priya", "space": "finance" },
+    { "person": "lucia", "space": "finance" }
+  ]
+}

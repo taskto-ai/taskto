@@ -1,0 +1,229 @@
+{
+  "name": "Company",
+  "author": "maya",
+  "members": {
+    "maya": "editor",
+    "daniel": "editor",
+    "priya": "editor",
+    "tom": "editor",
+    "lucia": "editor",
+    "sam": "editor"
+  },
+  "docs": [
+    { "file": "handbook.md", "pinned": true },
+    { "file": "holidays.md" },
+    { "file": "price-list.md", "by": "lucia", "pinned": true },
+    { "file": "glossary.md", "by": "priya" },
+    { "file": "suppliers/supplier-terms.md", "by": "sam" },
+    { "file": "projects/juniper-street-bistro.md", "pinned": true },
+    { "file": "projects/kitchen-layout.whiteboard.json", "path": "projects/Juniper Street kitchen layout.whiteboard.json", "by": "tom" },
+    { "file": "meetings/weekly-meeting.md", "path": "meetings/{{date:-6}}-weekly-meeting.md", "by": "priya" }
+  ],
+  "boards": [
+    {
+      "key": "opening",
+      "name": "Opening Juniper Street Bistro",
+      "cards": [
+        {
+          "title": "Install the range line and the hood",
+          "column": "done",
+          "assignee": "tom",
+          "labels": ["installation"],
+          "docs": ["projects/juniper-street-bistro.md"]
+        },
+        {
+          "title": "Install and start the walk-in cooler",
+          "column": "done",
+          "assignee": "tom",
+          "labels": ["installation", "cooling"],
+          "comments": [{ "by": "tom", "body": "Running at 38 °F after four hours. Handed over to Nora." }]
+        },
+        {
+          "title": "Collect the gas certificate",
+          "body": "The inspector needs the original on the day.",
+          "column": "done",
+          "assignee": "priya",
+          "labels": ["paperwork"]
+        },
+        {
+          "title": "Connect the dishwasher drain",
+          "body": "The plumber moved the floor drain 20 inches. We need the longer hose.",
+          "column": "doing",
+          "assignee": "tom",
+          "due": "{{date:+3}}",
+          "labels": ["installation"]
+        },
+        {
+          "title": "Kitchen ready for the health inspection",
+          "body": "Inspection is on {{day:+9}}.\n\n- [x] Hand sink within reach of the prep table\n- [x] Hood filters in place\n- [ ] Every fridge at 41 °F or below for 48 hours\n- [ ] Temperature log on the wall\n- [ ] Dishwasher final rinse at 180 °F\n",
+          "column": "todo",
+          "assignee": "maya",
+          "due": "{{date:+8}}",
+          "labels": ["inspection"],
+          "comments": [
+            { "by": "priya", "body": "The city confirmed the time: 10:00. {{mention:maya}}, they want the temperature log for the two days before." }
+          ]
+        },
+        {
+          "title": "Train the kitchen team on the new equipment",
+          "body": "Two hours with Nora and four cooks: range, combi oven, dishwasher, cleaning the cooler's coil cover.",
+          "column": "todo",
+          "assignee": "tom",
+          "due": "{{date:+11}}",
+          "labels": ["training"]
+        },
+        {
+          "title": "Print the cleaning schedule for the wall",
+          "column": "backlog",
+          "assignee": "priya",
+          "due": "{{date:+10}}",
+          "labels": ["paperwork"]
+        },
+        {
+          "title": "Opening night: someone on call from 17:00",
+          "body": "Nora asked for one person who can be there in 30 minutes.",
+          "column": "todo",
+          "assignee": "priya",
+          "due": "{{date:+14}}",
+          "labels": ["opening"]
+        },
+        {
+          "title": "Photos of the finished kitchen for our website",
+          "column": "backlog",
+          "assignee": "lucia",
+          "labels": ["marketing"],
+          "blocked": "Nora wants the kitchen clean and the lamps up first"
+        }
+      ]
+    }
+  ],
+  "apps": [
+    {
+      "key": "suppliers",
+      "gallery": "suppliers-en-1",
+      "by": "sam",
+      "add": "add_supplier",
+      "records": [
+        {
+          "fields": {
+            "name": "Polar Parts Depot",
+            "supplies": "Cooling parts: Norrvik boards, fans, gaskets",
+            "person": "Helen Foss",
+            "phone": "555-0117",
+            "email": "orders@polarparts.example",
+            "status": "active",
+            "terms": "30 days. Ordered before 2 p.m., delivered the next working day.",
+            "review_on": "{{date:+40}}",
+            "notes": "Ask for Helen. Give the part number and the unit's serial number."
+          }
+        },
+        {
+          "fields": {
+            "name": "Brightline Steel",
+            "supplies": "Stainless tables, shelves and sinks",
+            "person": "Marcus Dell",
+            "phone": "555-0125",
+            "email": "sales@brightline.example",
+            "status": "active",
+            "terms": "50% with the order, the rest on delivery. Made to measure takes three weeks.",
+            "review_on": "{{date:+12}}"
+          }
+        },
+        {
+          "fields": {
+            "name": "Calora Ovens",
+            "supplies": "Combi ovens and their parts",
+            "person": "Ines Roth",
+            "phone": "555-0133",
+            "email": "trade@calora.example",
+            "status": "active",
+            "terms": "Trade price less 18%. Ovens take four to six weeks.",
+            "review_on": "{{date:+75}}"
+          }
+        },
+        {
+          "fields": {
+            "name": "Tidewell Wash Systems",
+            "supplies": "Dishwashers, pumps, detergent dosing",
+            "person": "Owen Park",
+            "phone": "555-0146",
+            "email": "service@tidewell.example",
+            "status": "active",
+            "terms": "30 days. Parts in two working days.",
+            "review_on": "{{date:+20}}"
+          }
+        },
+        {
+          "fields": {
+            "name": "Ellery Van Hire",
+            "supplies": "A third van when both are out",
+            "person": "Front desk",
+            "phone": "555-0158",
+            "status": "trial",
+            "terms": "Daily rate, no contract. Used twice so far.",
+            "review_on": "{{date:+25}}"
+          }
+        },
+        {
+          "fields": {
+            "name": "Quickfit Hoses",
+            "supplies": "Gas and water hoses",
+            "phone": "555-0162",
+            "status": "stopped",
+            "terms": "Two hoses failed the pressure test. Don't order from them again."
+          }
+        }
+      ]
+    },
+    {
+      "key": "team-tasks",
+      "template": "team-tasks",
+      "by": "maya",
+      "add": "add_task",
+      "records": [
+        {
+          "fields": { "title": "Renew the insurance on Van 2", "owner": "Sam", "status": "todo", "due_on": "{{date:+6}}", "priority": "high", "notes": "The garage needs a copy for the service." }
+        },
+        {
+          "fields": { "title": "Order winter jackets with the new logo", "owner": "Priya", "status": "doing", "due_on": "{{date:+4}}", "priority": "normal" }
+        },
+        {
+          "fields": { "title": "First aid course for Tom and Priya", "owner": "Maya", "status": "todo", "due_on": "{{date:+18}}", "priority": "normal", "notes": "Certificates run out next month." }
+        },
+        {
+          "fields": { "title": "Ad for a second technician", "owner": "Daniel", "status": "review", "due_on": "{{date:0}}", "priority": "high", "notes": "Maya reads it before it goes out." }
+        },
+        {
+          "fields": { "title": "Put labels on the parts shelves", "owner": "Tom", "status": "done", "due_on": "{{date:-4}}", "priority": "low" }
+        },
+        {
+          "fields": { "title": "Change the alarm code after the locksmith's visit", "owner": "Maya", "status": "done", "due_on": "{{date:-8}}", "priority": "high" }
+        }
+      ]
+    },
+    {
+      "key": "expense-tracker",
+      "template": "expense-tracker",
+      "by": "sam",
+      "roles": {
+        "sam": ["builder", "publisher", "user", "data_manager"],
+        "maya": ["user", "data_manager"],
+        "daniel": ["user", "data_manager"]
+      },
+      "add": "add_expense",
+      "records": [
+        { "by": "tom", "fields": { "description": "Diesel, Van 1", "amount": 84.2, "spent_on": "{{date:-12}}", "category": "transport" } },
+        { "by": "tom", "fields": { "description": "Parking at Saltmarsh Hotel", "amount": 18, "spent_on": "{{date:-11}}", "category": "transport" } },
+        { "by": "priya", "fields": { "description": "Printer paper and labels", "amount": 41.75, "spent_on": "{{date:-10}}", "category": "supplies" } },
+        { "by": "tom", "fields": { "description": "Silicone and hose clamps", "amount": 36.4, "spent_on": "{{date:-9}}", "category": "supplies" } },
+        { "by": "lucia", "fields": { "description": "Lunch with Grace from Saltmarsh Hotel", "amount": 62.5, "spent_on": "{{date:-7}}", "category": "food" } },
+        { "by": "daniel", "fields": { "description": "Train to the trade fair", "amount": 128, "spent_on": "{{date:-6}}", "category": "transport" } },
+        { "by": "daniel", "fields": { "description": "Hotel, one night, trade fair", "amount": 189, "spent_on": "{{date:-5}}", "category": "lodging" } },
+        { "by": "tom", "fields": { "description": "Diesel, Van 1", "amount": 79.9, "spent_on": "{{date:-3}}", "category": "transport" } },
+        { "by": "maya", "fields": { "description": "Coffee for the weekly meeting", "amount": 23.8, "spent_on": "{{date:-2}}", "category": "food" } },
+        { "by": "tom", "fields": { "description": "Ice scraper and drip trays for Juniper Street", "amount": 27.3, "spent_on": "{{date:-2}}", "category": "supplies" } },
+        { "by": "sam", "fields": { "description": "Postage, signed contracts", "amount": 14.6, "spent_on": "{{date:-1}}", "category": "other" } }
+      ]
+    }
+  ]
+}

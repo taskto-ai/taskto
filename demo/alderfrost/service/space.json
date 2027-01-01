@@ -1,0 +1,263 @@
+{
+  "name": "Service",
+  "author": "priya",
+  "members": { "maya": "editor", "priya": "editor", "tom": "editor" },
+  "docs": [
+    { "file": "manuals/norrvik-wr-24-walk-in-cooler.md", "by": "tom", "pinned": true },
+    { "file": "manuals/tidewell-dw-60-dishwasher.md", "by": "tom" },
+    { "file": "manuals/calora-c-10-combi-oven.md", "by": "tom" },
+    { "file": "guides/emergency-call-out.md", "pinned": true },
+    { "file": "guides/cooler-not-cold.md", "by": "tom" },
+    { "file": "guides/dishwasher-not-draining.md", "by": "tom" },
+    { "file": "safety/site-safety-checklist.md", "by": "tom" },
+    { "file": "visits/juniper-street-bistro.md", "path": "visits/{{date:-2}}-juniper-street-bistro.md", "by": "tom" },
+    { "file": "visits/wrenfield-school.md", "path": "visits/{{date:-9}}-wrenfield-school.md", "by": "tom" },
+    { "file": "visits/harbour-and-pine-cafe.md", "path": "visits/{{date:-16}}-harbour-and-pine-cafe.md", "by": "tom" },
+    { "file": "contracts/service-contracts.md" }
+  ],
+  "boards": [
+    {
+      "key": "jobs",
+      "name": "Service jobs",
+      "cards": [
+        {
+          "title": "Saltmarsh Hotel: descale three combi ovens",
+          "body": "Yearly descaling, part of their contract. The kitchen is free from 14:00 to 17:00.",
+          "column": "todo",
+          "assignee": "tom",
+          "due": "{{date:+2}}",
+          "labels": ["contract", "ovens"],
+          "docs": ["manuals/calora-c-10-combi-oven.md", "contracts/service-contracts.md"]
+        },
+        {
+          "title": "Wrenfield Elementary: new door gasket on the milk fridge",
+          "body": "Found at the last visit. The part is on the shelf, second row.",
+          "column": "todo",
+          "assignee": "tom",
+          "due": "{{date:+4}}",
+          "labels": ["contract", "cooling"],
+          "docs": ["visits/{{date:-9}}-wrenfield-school.md"]
+        },
+        {
+          "title": "The Copper Ladle: left burner goes out",
+          "body": "Happens after about ten minutes. Probably the flame sensor.",
+          "column": "doing",
+          "assignee": "tom",
+          "due": "{{date:+1}}",
+          "labels": ["range"],
+          "comments": [
+            { "by": "tom", "body": "Cleaned the sensor, still goes out. Ordering a new one." },
+            { "by": "priya", "body": "Anton can manage with the other five until then." }
+          ]
+        },
+        {
+          "title": "Harbour & Pine Café: dishwasher leaves water in the tank",
+          "body": "Third time this year. See the guide before changing the pump.",
+          "column": "review",
+          "assignee": "tom",
+          "labels": ["dishwasher"],
+          "docs": ["guides/dishwasher-not-draining.md", "visits/{{date:-16}}-harbour-and-pine-cafe.md"],
+          "comments": [{ "by": "tom", "body": "Drain hose was kinked behind the unit. {{mention:priya}}, can you ask Elliot on {{day:+2}} if it still drains well?" }]
+        },
+        {
+          "title": "Otto's Bakery: proofer cabinet too dry",
+          "column": "backlog",
+          "labels": ["bakery"],
+          "blocked": "Waiting for Otto to send the serial number"
+        },
+        {
+          "title": "Order the yearly set of filters for contract customers",
+          "body": "Count what is on the shelf first.",
+          "column": "backlog",
+          "assignee": "priya",
+          "due": "{{date:+12}}",
+          "labels": ["contract"]
+        },
+        {
+          "title": "Lakeside Care Home: look at the kitchen before the quote",
+          "body": "Lucía needs measurements, photos and the state of the hood.",
+          "column": "todo",
+          "assignee": "tom",
+          "due": "{{date:+5}}",
+          "labels": ["site visit"]
+        },
+        {
+          "title": "Wrenfield Elementary: yearly service",
+          "column": "done",
+          "assignee": "tom",
+          "labels": ["contract"],
+          "docs": ["visits/{{date:-9}}-wrenfield-school.md"]
+        },
+        {
+          "title": "Juniper Street Bistro: cooler at 48 °F",
+          "body": "Error E4 on the display. Cleared the ice and reset it.",
+          "column": "done",
+          "assignee": "tom",
+          "labels": ["cooling", "warranty"],
+          "docs": ["visits/{{date:-2}}-juniper-street-bistro.md"]
+        }
+      ]
+    }
+  ],
+  "apps": [
+    {
+      "key": "support-requests",
+      "gallery": "support-requests-en-1",
+      "by": "priya",
+      "add": "add_request",
+      "records": [
+        {
+          "fields": {
+            "subject": "Walk-in cooler is warm again",
+            "customer": "Juniper Street Bistro",
+            "contact": "Nora Lindqvist, 555-0142",
+            "details": "Nora called on {{day:0}} at 8:10. The cooler shows 47 °F and E4 again. She moved the food to the under-counter fridges and is worried about the opening on {{day:+14}}.",
+            "urgency": "urgent",
+            "status": "open",
+            "answer_by": "{{date:0}}",
+            "owner": "Priya"
+          }
+        },
+        {
+          "fields": {
+            "subject": "Left burner goes out after ten minutes",
+            "customer": "The Copper Ladle",
+            "contact": "Anton Varga, 555-0151",
+            "details": "Front left burner. The others are fine.",
+            "urgency": "normal",
+            "status": "open",
+            "answer_by": "{{date:+1}}",
+            "owner": "Tom"
+          }
+        },
+        {
+          "fields": {
+            "subject": "Proofer cabinet too dry",
+            "customer": "Otto's Bakery",
+            "contact": "Otto Brandt, 555-0164",
+            "details": "Dough forms a skin. Asked for a photo of the plate with the serial number.",
+            "urgency": "normal",
+            "status": "waiting",
+            "answer_by": "{{date:+3}}",
+            "owner": "Priya",
+            "answer": "We asked for the serial number and will call when we have it."
+          }
+        },
+        {
+          "fields": {
+            "subject": "Copy of the gas certificate",
+            "customer": "Wrenfield Elementary School",
+            "contact": "Denise Cole, 555-0139",
+            "details": "The district wants it for their file.",
+            "urgency": "normal",
+            "status": "open",
+            "answer_by": "{{date:+2}}",
+            "owner": "Priya"
+          }
+        },
+        {
+          "fields": {
+            "subject": "Dishwasher leaves water in the tank",
+            "customer": "Harbour & Pine Café",
+            "contact": "Elliot Marsh, 555-0128",
+            "details": "Third time this year.",
+            "urgency": "urgent",
+            "status": "waiting",
+            "answer_by": "{{date:+2}}",
+            "owner": "Tom",
+            "answer": "The drain hose was kinked. Fixed on site. We call in a few days to check."
+          }
+        },
+        {
+          "fields": {
+            "subject": "How often should the coil cover be cleaned?",
+            "customer": "Saltmarsh Hotel",
+            "contact": "Grace Adeyemi, 555-0173",
+            "urgency": "normal",
+            "status": "solved",
+            "owner": "Priya",
+            "answer": "Once a month with a soft brush, with the unit switched off."
+          }
+        },
+        {
+          "fields": {
+            "subject": "Fridge door doesn't close by itself",
+            "customer": "Wrenfield Elementary School",
+            "contact": "Denise Cole, 555-0139",
+            "urgency": "normal",
+            "status": "solved",
+            "owner": "Tom",
+            "answer": "The feet were level. Raised the front ones so the door falls shut."
+          }
+        }
+      ]
+    },
+    {
+      "key": "inspection",
+      "template": "inspection",
+      "by": "maya",
+      "board": "jobs",
+      "add": "submit_inspection",
+      "records": [
+        {
+          "by": "tom",
+          "fields": {
+            "site": "Juniper Street Bistro, handover",
+            "result": "pass",
+            "notes": "Gas tight, hood pulls well, cooler at 38 °F.",
+            "place": { "lat": 43.72, "lon": -69.84, "accuracy_m": 12, "source": "device", "captured_at": "{{at:-23 19:40}}" },
+            "signed": "{{signature}}",
+            "status": "closed"
+          }
+        },
+        {
+          "by": "tom",
+          "fields": {
+            "site": "Saltmarsh Hotel, main kitchen",
+            "result": "pass",
+            "notes": "Ovens need descaling soon, otherwise fine.",
+            "place": { "lat": 43.69, "lon": -69.79, "accuracy_m": 9, "source": "device", "captured_at": "{{at:-11 15:05}}" },
+            "signed": "{{signature}}",
+            "status": "closed"
+          }
+        },
+        {
+          "by": "tom",
+          "fields": {
+            "site": "Wrenfield Elementary School, cafeteria",
+            "result": "pass",
+            "notes": "Milk fridge gasket is worn. New one at the next visit.",
+            "place": { "lat": 43.75, "lon": -69.88, "accuracy_m": 15, "source": "device", "captured_at": "{{at:-9 18:20}}" },
+            "signed": "{{signature}}",
+            "status": "closed"
+          }
+        },
+        {
+          "by": "tom",
+          "fields": {
+            "site": "Otto's Bakery, back room",
+            "result": "fail",
+            "notes": "The gas hose behind the deck oven is past its date. Replace it before the end of the month.",
+            "place": { "lat": 43.71, "lon": -69.81, "accuracy_m": 21, "source": "device", "captured_at": "{{at:-4 14:30}}" },
+            "signed": "{{signature}}",
+            "status": "open"
+          }
+        }
+      ]
+    },
+    {
+      "key": "equipment-checkout",
+      "template": "equipment-checkout",
+      "by": "priya",
+      "add": "check_out",
+      "records": [
+        { "by": "tom", "fields": { "equipment": "AF-003 Refrigerant scale", "borrower": "Tom", "checked_out_on": "{{date:-2}}", "condition": "good", "notes": "In Van 1.", "status": "out" } },
+        { "by": "tom", "fields": { "equipment": "AF-011 Gas leak detector", "borrower": "Tom", "checked_out_on": "{{date:-4}}", "condition": "good", "status": "out" } },
+        { "by": "tom", "fields": { "equipment": "AF-007 Recovery pump", "borrower": "Tom", "checked_out_on": "{{date:-20}}", "condition": "worn", "notes": "The handle is loose.", "status": "returned", "returned_on": "{{date:-15}}" } },
+        { "fields": { "equipment": "AF-019 Pallet jack", "borrower": "Ellery Van Hire", "checked_out_on": "{{date:-13}}", "condition": "good", "notes": "They should have brought it back last week.", "status": "out" } },
+        { "fields": { "equipment": "AF-022 Thermal camera", "borrower": "Lucía", "checked_out_on": "{{date:-6}}", "condition": "good", "notes": "For the photos at Lakeside.", "status": "out" } },
+        { "fields": { "equipment": "AF-015 Tall ladder", "borrower": "Tom", "checked_out_on": "{{date:-24}}", "condition": "good", "status": "returned", "returned_on": "{{date:-23}}" } }
+      ]
+    }
+  ]
+}

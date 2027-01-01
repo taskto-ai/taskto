@@ -1,0 +1,25 @@
+{
+  "name": "Finance",
+  "author": "sam",
+  "members": { "maya": "editor", "daniel": "editor", "sam": "editor" },
+  "docs": [
+    { "file": "month-end.md", "pinned": true },
+    { "file": "budget.md", "path": "budget-{{year}}.md", "by": "daniel" },
+    { "file": "open-invoices.md" },
+    { "file": "job-margins.md" }
+  ],
+  "boards": [
+    {
+      "key": "month-end",
+      "name": "Month end",
+      "cards": [
+        { "title": "Match the bank statement", "column": "doing", "assignee": "sam", "due": "{{date:+2}}", "labels": ["monthly"], "docs": ["month-end.md"] },
+        { "title": "Remind Otto's Bakery about invoice 2231", "body": "$1,180, two weeks late. Be kind: he is waiting for his bank.", "column": "todo", "assignee": "sam", "due": "{{date:+1}}", "labels": ["invoices"], "docs": ["open-invoices.md"] },
+        { "title": "Send Juniper Street the second half on the opening day", "body": "$24,300. Ask Maya first if the cooler is sorted out.", "column": "todo", "assignee": "sam", "due": "{{date:+14}}", "labels": ["invoices"] },
+        { "title": "Check everyone's expenses", "column": "todo", "assignee": "sam", "due": "{{date:+3}}", "labels": ["monthly"] },
+        { "title": "Decide on the third van", "body": "Hire costs $95 a day. See the budget.", "column": "backlog", "assignee": "daniel", "labels": ["budget"] }
+      ]
+    }
+  ],
+  "apps": []
+}
