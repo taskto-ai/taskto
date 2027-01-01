@@ -174,7 +174,8 @@ func proxyEnv(cli CLI, p *Proxy) []string {
 	case Codex:
 		return []string{proxyCodexKey + "=" + p.Token}
 	default:
-		return []string{"XAI_API_KEY=" + p.Token, "GROK_CLI_CHAT_PROXY_BASE_URL=" + p.base() + "/cli-proxy/v1"}
+		base := p.base() + "/cli-proxy/v1"
+		return []string{"XAI_API_KEY=" + p.Token, "GROK_XAI_API_BASE_URL=" + base, "GROK_CLI_CHAT_PROXY_BASE_URL=" + base}
 	}
 }
 
