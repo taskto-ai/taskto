@@ -174,13 +174,13 @@ scenario(
       await capture(page, `thread-${width}x${height}`)
     }
 
-    const summary = page.locator('.ui-chat-tool-output > summary').first()
+    const summary = page.locator('.ui-chat-tool .ui-disclosure-button').first()
     await summary.focus()
     await page.keyboard.press('Enter')
     const work = page.getByRole('region', { name: /^Steps:/ })
     await work.waitFor()
     assert.ok((await work.boundingBox()).width <= 761, 'the work keeps the reading width')
-    const raw = work.locator('.ui-chat-tool-output > summary')
+    const raw = work.locator('.ui-disclosure[data-look="text"] .ui-disclosure-button').first()
     await raw.focus()
     await page.keyboard.press('Enter')
     const region = page.getByRole('region', { name: /^Output:/ })

@@ -695,9 +695,10 @@ test('while the choice of activity is being read only failures show, and a faile
   act(() => page.streams.sources[0].send(worked))
   await screen.findByText('Looking')
   expect(steps()).toBe(1)
-  expect(document.querySelector('span.ui-chat-tool-failed')).toBeTruthy()
+  expect(document.querySelector('.ui-chat-tool[data-state="failed"]')).toBeTruthy()
   await act(async () => answer({ status: 500, body: { error: 'no', code: 'internal' } }))
-  await waitFor(() => expect(steps()).toBe(2))
+  fireEvent.click(await screen.findByText('Used 2 tools'))
+  expect(steps()).toBe(2)
 })
 
 test('an empty chat made before a default was saved is not reused for the next one', async () => {

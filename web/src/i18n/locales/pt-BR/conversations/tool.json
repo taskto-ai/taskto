@@ -117,7 +117,10 @@
       "outputFor": "Saída: {activity}",
       "searchQuery": "Buscar “{query}” em Arquivos e documentos",
       "filePath": "{action}: {path}",
-      "failed": "não funcionou"
+      "failed": "não funcionou",
+      "running": "em andamento",
+      "refused": "recusado",
+      "waiting": "esperando você"
     }
   }
 }

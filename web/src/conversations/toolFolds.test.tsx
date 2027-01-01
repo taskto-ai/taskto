@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useLayoutEffect, useRef } from 'react'
 import { afterEach, expect, test } from 'vitest'
 import { setPreferences } from '../i18n'
+import { disclosureButton, isOpen, toggle } from '../test/disclosure'
 import { ToolRuns, toolRuns } from './ToolLine'
 import { CLI_TOOL, type ToolUse } from './transcript'
 
@@ -20,35 +21,35 @@ const show = (tools: ToolUse[], apps = new Set<ToolUse>()) =>
 
 test('one tool stays as the one line it was', () => {
   show([tool('a')])
-  expect(document.querySelector('.ui-chat-fold')).toBeNull()
+  expect(document.querySelector('.ui-chat-steps-head')).toBeNull()
   expect(document.querySelectorAll('.ui-chat-tool')).toHaveLength(1)
 })
 
 test('several tools fold into one line that says how many', () => {
   show([tool('a'), tool('b')])
-  const fold = document.querySelector('.ui-chat-fold') as HTMLDetailsElement
-  expect(fold.querySelector('summary')?.textContent).toBe('Used 2 tools, Search Files & Docs')
-  expect(fold.open).toBe(false)
-  expect(fold.querySelectorAll('.ui-chat-tool')).toHaveLength(2)
+  expect(disclosureButton(document).textContent).toBe('Used 2 tools, Search Files & Docs')
+  expect(isOpen(document)).toBe(false)
+  expect(document.querySelectorAll('.ui-chat-tool')).toHaveLength(0)
   fireEvent.click(screen.getByText('Used 2 tools'))
+  expect(isOpen(document)).toBe(true)
+  expect(document.querySelectorAll('.ui-chat-tool')).toHaveLength(2)
 })
 
 test('several CLI runs are commands', () => {
   show([cli('a'), cli('b'), cli('c')])
-  expect(document.querySelector('.ui-chat-fold summary')?.textContent).toBe('Ran 3 commands, Codex worked')
+  expect(disclosureButton(document).textContent).toBe('Ran 3 commands, Codex worked')
 })
 
 test('folded commands from different coding agents show a combined count', () => {
   show([cli('a'), cli('b', { cli: 'claude' })])
-  expect(document.querySelector('.ui-chat-fold summary')?.textContent).toBe('Ran 2 commands')
+  expect(disclosureButton(document).textContent).toBe('Ran 2 commands')
 })
 
 test('a tool that is running keeps its fold open, and it stays as the person leaves it once they touch it', () => {
   const { rerender } = show([tool('a'), tool('b', { running: true })])
-  const fold = () => document.querySelector('.ui-chat-fold') as HTMLDetailsElement
-  expect(fold().open).toBe(true)
+  expect(isOpen(document)).toBe(true)
   rerender(<ToolRuns tools={[tool('a'), tool('b')]} workspace={1} apps={new Set()} activity="while_working" />)
-  expect(fold().open).toBe(false)
+  expect(isOpen(document)).toBe(false)
 })
 
 test('an app, a routine and a request for help are never folded away', () => {
@@ -80,8 +81,7 @@ test('a CLI run that built an app keeps the app in view', () => {
 function Probe({ tools, seen }: { tools: ToolUse[]; seen: boolean[] }) {
   const box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const fold = box.current?.querySelector('details')
-    if (fold) seen.push(fold.open)
+    if (box.current) seen.push(isOpen(box.current))
   }, [seen])
   return (
     <div ref={box}>
@@ -106,17 +106,16 @@ test('work that should not open by itself starts folded while it runs, and openi
   const tools = (running: boolean) => [cli('a', { running, output: '▸ Bash {"command":"ls"}\n' })]
   const runs = (running: boolean) => <ToolRuns tools={tools(running)} workspace={1} apps={new Set()} />
   const { rerender } = render(runs(true))
-  const work = () => document.querySelector('.ui-chat-tool-output') as HTMLDetailsElement
-  expect(work().open).toBe(false)
+  expect(isOpen(document)).toBe(false)
   fireEvent.click(screen.getByText('Codex is working'))
   expect(await screen.findByRole('region', { name: 'Steps: Codex is working' })).toBeTruthy()
   rerender(runs(false))
-  expect(work().open).toBe(true)
+  expect(isOpen(document)).toBe(true)
 })
 
 test('grouped tools follow the same choice', () => {
   render(<ToolRuns tools={[tool('a'), tool('b', { running: true })]} workspace={1} apps={new Set()} />)
-  expect((document.querySelector('.ui-chat-fold') as HTMLDetailsElement).open).toBe(false)
+  expect(isOpen(document)).toBe(false)
 })
 
 test('a long command folds to one line and keeps the whole command inside', () => {
@@ -124,8 +123,9 @@ test('a long command folds to one line and keeps the whole command inside', () =
   show([cli('a', { running: true, output: `▸ shell ${command}\n▸ shell ls\n` })])
   const folds = document.querySelectorAll('.ui-chat-step-fold')
   expect(folds).toHaveLength(1)
-  expect((folds[0] as HTMLDetailsElement).open).toBe(false)
-  expect(folds[0].querySelector('summary code')?.textContent).toBe(command)
+  expect(isOpen(folds[0])).toBe(false)
+  expect(disclosureButton(folds[0]).querySelector('code')?.textContent).toBe(command)
+  toggle(folds[0])
   expect(folds[0].querySelector('pre')?.textContent).toBe(command)
 })
 
@@ -135,7 +135,8 @@ test('what the output says of an approval or a problem is told as what it says',
   const steps = document.querySelector('.ui-chat-steps') as HTMLElement
   expect(steps.textContent).toContain('The output says it was allowed')
   expect(steps.textContent).toContain('The output mentions a problem')
-  expect(steps.querySelector('.ui-chat-tool-check, .ui-chat-tool-failed')).toBeNull()
+  expect(document.querySelector('.ui-chat-tool[data-state="failed"]')).toBeNull()
+  expect(steps.querySelector('.ui-chat-tool-state')).toBeNull()
 })
 
 const LOG = [
@@ -181,7 +182,7 @@ test.each([
     expect(steps.textContent).toContain('echo allowed')
     expect(steps.textContent).toContain('The user denied it, so I stop.')
     if (locale !== 'en') expect(steps.textContent).not.toContain('sign in again')
-    fireEvent.click(document.querySelector('.ui-chat-work > .ui-chat-tool-output > summary') as HTMLElement)
+    toggle(document.querySelector('.ui-chat-work > .ui-disclosure'))
     await screen.findByRole('region', { name: /^(?:Output|Saída):/ }).catch(() => null)
     expect(document.querySelector('.ui-chat-output')?.textContent).toContain(LOG)
   },
@@ -236,4 +237,78 @@ test('raw details of a CLI hide its input from anyone but the owner', async () =
   expect(details.textContent).not.toContain('secret-model')
   rerender(<ToolRuns tools={[work]} workspace={1} apps={new Set()} activity="while_working" showToolInput />)
   expect(details.textContent).toContain('secret-model')
+})
+
+test('a step that failed stays in view while its group is closed, and only once when it is open', () => {
+  show([tool('a'), tool('b', { failed: true }), tool('c')])
+  expect(isOpen(document)).toBe(false)
+  expect(states()).toEqual(['failed'])
+  expect(screen.getByText('didn’t work')).toBeTruthy()
+  toggle(document)
+  expect(states()).toEqual(['done', 'failed', 'done'])
+})
+
+const states = () => [...document.querySelectorAll<HTMLElement>('.ui-chat-tool')].map((line) => line.dataset.state)
+
+test('a refused step and one that waits for the person say so in words, with a mark of their own', () => {
+  const refused = tool('a', { failed: true, reason: 'the owner did not approve this write tool call' })
+  const waits = tool('b', { name: 'write_doc', running: true, input: { path: 'a.md' } })
+  render(<ToolRuns tools={[refused]} workspace={1} apps={new Set()} showToolInput />)
+  expect(screen.getByText('refused')).toBeTruthy()
+  expect(document.querySelector('.ui-chat-tool-mark svg')).not.toBeNull()
+  cleanup()
+  render(<ToolRuns tools={[waits]} workspace={1} apps={new Set()} showToolInput waiting={new Set(['b'])} />)
+  expect(screen.getByText('waiting for you')).toBeTruthy()
+  expect(document.querySelector('.ui-spinner')).toBeNull()
+})
+
+test('a closed group names the step that waits for the person before a later one that runs', () => {
+  const tools = [tool('a', { name: 'write_doc', running: true }), tool('b', { running: true })]
+  render(<ToolRuns tools={tools} workspace={1} apps={new Set()} waiting={new Set(['a'])} />)
+  const line = disclosureButton(document).textContent
+  expect(line).toContain('waiting for you')
+  expect(line).not.toContain('Search Files & Docs')
+})
+
+test('a group keeps its one line when the turn ends, so nothing under it moves', () => {
+  const group = (running: boolean) => (
+    <ToolRuns tools={[tool('a'), tool('b', { running })]} live={running} workspace={1} apps={new Set()} />
+  )
+  const { rerender } = render(group(true))
+  expect(disclosureButton(document).textContent).toContain('2 steps')
+  expect(document.querySelectorAll('.ui-chat-tool')).toHaveLength(0)
+  rerender(group(false))
+  expect(disclosureButton(document).textContent).toContain('Used 2 tools')
+  expect(document.querySelectorAll('.ui-chat-tool')).toHaveLength(0)
+})
+
+test('a step opened by hand while its group is open stays open when the group would close by itself', () => {
+  const group = (running: boolean) => (
+    <ToolRuns tools={[tool('a'), tool('b', { running })]} workspace={1} apps={new Set()} activity="while_working" />
+  )
+  const { rerender } = render(group(true))
+  toggle(document.querySelector('.ui-chat-tool'))
+  rerender(group(false))
+  expect(isOpen(document.querySelector('.ui-chat-tool'))).toBe(true)
+})
+
+test('a path cut on the line is whole in its title, for a screen reader and in the details', () => {
+  const path = 'plans/2027/launch/a-very-long-folder/launch-plan.md'
+  const read = tool('a', { name: 'read_doc', input: { path } })
+  render(<ToolRuns tools={[read]} workspace={1} apps={new Set()} showToolInput />)
+  const target = document.querySelector<HTMLElement>('.ui-chat-tool-target')
+  expect(target?.title).toBe(path)
+  expect(target?.querySelector('.ui-visually-hidden')?.textContent).toBe(path)
+  expect(target?.querySelector('.ui-chat-tool-file')?.textContent).toBe('launch-plan.md')
+  toggle(document)
+  expect(document.querySelector('.ui-chat-output')?.textContent).toContain(path)
+})
+
+test('a reader of a shared conversation is never given the target or the reason of a step', () => {
+  const read = tool('a', { name: 'read_doc', input: { path: 'secret.md' }, failed: true, reason: 'secret.md is gone' })
+  render(<ToolRuns tools={[read, tool('b')]} workspace={1} apps={new Set()} />)
+  toggle(document)
+  for (const line of document.querySelectorAll('.ui-chat-tool')) toggle(line)
+  expect(document.body.innerHTML).not.toContain('secret.md')
+  expect(screen.getByText('didn’t work')).toBeTruthy()
 })

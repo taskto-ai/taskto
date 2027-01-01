@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Space } from '../api'
 import { setPreferences } from '../i18n'
+import { isOpen, toggle } from '../test/disclosure'
 import { fakeFetch } from '../test/fakes'
 import { ChatTranscript } from './ChatTranscript'
 import { checkFiles, mergeFiles, type TurnFiles } from './cliFiles'
@@ -46,8 +47,16 @@ const files = (value: unknown): TurnFiles => {
   return mergeFiles([summary])
 }
 
-const line = (value: unknown, known: ReadonlyMap<number, Space> | null = spaces) =>
+const closedLine = (value: unknown, known: ReadonlyMap<number, Space> | null = spaces) =>
   render(<TurnFilesLine files={files(value)} workspace={1} spaces={known ?? undefined} />)
+
+const line = (value: unknown, known?: ReadonlyMap<number, Space> | null) => {
+  const view = closedLine(value, known)
+  toggle(view.container)
+  return view
+}
+
+const list = () => document.querySelector<HTMLElement>('.ui-chat-files')
 
 const rows = () => screen.getAllByRole('listitem')
 
@@ -56,15 +65,15 @@ const href = (name: string) => screen.getByRole('link', { name }).getAttribute('
 const docHref = (space: number, path: string) => `/w/1/knowledge/${encodeURIComponent(`${space}:${path}`)}`
 
 test('the line counts what was saved and starts closed, and opening it lists each file', () => {
-  const { container } = line({
+  closedLine({
     changes: [
       { space: 1, path: 'notes/a.md', outcome: 'saved' },
       { space: 4, path: 'plan.md', outcome: 'saved' },
       { space: 4, path: 'old.md', outcome: 'deleted' },
     ],
   })
-  const details = container.querySelector('details')
-  expect(details?.open).toBe(false)
+  const details = list()
+  expect(isOpen(details)).toBe(false)
   expect(screen.getByText('3 changes saved to your files')).toBeTruthy()
   fireEvent.click(screen.getByText('3 changes saved to your files'))
   expect(rows()).toHaveLength(3)
@@ -174,15 +183,15 @@ test('a file kept under another name says which', () => {
 })
 
 test('a file left in no space is said with its reason while the list is closed', () => {
-  const { container } = line({
+  closedLine({
     changes: [
       { space: 1, path: 'a.md', outcome: 'saved' },
       { space: 0, path: 'penguin.svg', outcome: 'refused', code: 'outside_space' },
     ],
     skipped: [{ path: 'film.mp4', reason: 'too_large' }],
   })
-  const details = container.querySelector('details')
-  expect(details?.open).toBe(false)
+  const details = list()
+  expect(isOpen(details)).toBe(false)
   expect(details?.textContent).toContain('1 change saved to your files, 2 changes not saved')
   const said = rows().filter((row) => !details?.contains(row))
   expect(said.map((row) => row.textContent)).toEqual([
@@ -194,10 +203,11 @@ test('a file left in no space is said with its reason while the list is closed',
 })
 
 test('at most three files that were not saved are outside the closed list, and the rest are in it', () => {
-  const { container } = line({
+  closedLine({
     changes: Array.from({ length: 5 }, (_, i) => ({ space: 4, path: `${i}.md`, outcome: 'refused' })),
   })
-  const details = container.querySelector('details')
+  const details = list()
+  toggle(details)
   expect(rows()).toHaveLength(5)
   expect(rows().filter((row) => !details?.contains(row))).toHaveLength(3)
 })
@@ -330,7 +340,7 @@ test('in the conversation, the line is under the turn’s answer, with the space
       }),
     ),
   )
-  expect(screen.getByText('2 changes saved to your files')).toBeTruthy()
+  fireEvent.click(screen.getByText('2 changes saved to your files'))
   await waitFor(() => expect(document.body.textContent).toContain('Plans'))
   expect(document.body.textContent).toContain('Files & Docs, notes')
   expect(calls.filter((c) => c.path === '/api/workspaces/1/spaces')).toHaveLength(1)
@@ -368,7 +378,7 @@ test('in Portuguese the line and its reasons are translated, the plural too', as
 const aws = { kind: 'aws_access_key', line: 4 }
 
 test('a saved file that may hold a secret says its line and kind while the list is closed, and still links', () => {
-  const { container } = line({
+  closedLine({
     changes: [
       { space: 1, path: 'clean.md', outcome: 'saved' },
       {
@@ -382,8 +392,8 @@ test('a saved file that may hold a secret says its line and kind while the list 
       },
     ],
   })
-  const details = container.querySelector('details')
-  expect(details?.open).toBe(false)
+  const details = list()
+  expect(isOpen(details)).toBe(false)
   expect(screen.getByText('2 changes saved to your files, 1 saved file may hold a secret')).toBeTruthy()
   const said = rows().filter((row) => !details?.contains(row))
   expect(said).toHaveLength(1)
@@ -397,17 +407,17 @@ test('a saved file that may hold a secret says its line and kind while the list 
 })
 
 test('a warned file is outside the closed list however many files were not saved', () => {
-  const { container } = line({
+  closedLine({
     changes: [
       ...Array.from({ length: 5 }, (_, i) => ({ space: 4, path: `${i}.md`, outcome: 'refused' })),
       { space: 1, path: 'keys.py', outcome: 'saved', secret_findings: [aws] },
     ],
   })
-  expect(container.querySelector('details')?.contains(screen.getByText(/keys.py was saved/))).toBe(false)
+  expect(list()?.contains(screen.getByText(/keys.py was saved/))).toBe(false)
 })
 
 test('three warned files are outside the closed list, the rest are in it, and the title counts them all', () => {
-  const { container } = line({
+  closedLine({
     changes: Array.from({ length: 5 }, (_, i) => ({
       space: 1,
       path: `${i}.py`,
@@ -415,8 +425,9 @@ test('three warned files are outside the closed list, the rest are in it, and th
       secret_findings: [aws],
     })),
   })
-  const details = container.querySelector('details')
+  const details = list()
   expect(screen.getByText('5 changes saved to your files, 5 saved files may hold a secret')).toBeTruthy()
+  toggle(details)
   expect(rows()).toHaveLength(5)
   expect(rows().filter((row) => !details?.contains(row))).toHaveLength(3)
   expect(screen.getAllByText(/was saved, but line 4/)).toHaveLength(5)

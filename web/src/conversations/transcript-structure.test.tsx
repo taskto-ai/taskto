@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, expect, test, vi } from 'vitest'
 import { appPath } from '../apps/route'
 import { fakeFetch, fakeStreams } from '../test/fakes'
-import { wholeText } from '../test/text'
 import { ConversationView } from './ConversationView'
 import stream from './testdata/stream.json'
 
@@ -149,21 +148,15 @@ test('every kind of entry shows as its own part, in order', async () => {
   const es = await show({ embedApps: false })
   act(() => es.send({ type: 'value', value: { entries, docs: { 'pi.live': live } } }))
   const list = articles()
-  expect(list.map((a) => a.getAttribute('data-role'))).toEqual([
-    'user',
-    'assistant',
-    'assistant',
-    'assistant',
-    'user',
-    'assistant',
-  ])
-  const [mine, plan, cli, failed, again, pending] = list
+  expect(list.map((a) => a.getAttribute('data-role'))).toEqual(['user', 'assistant', 'assistant', 'user', 'assistant'])
+  const [mine, plan, failed, again, pending] = list
+  const cli = plan
 
   expect(within(mine).getByText('Plan the **week**')).toBeTruthy()
 
   expect(within(plan).getByText('the plan').tagName).toBe('STRONG')
-  expect(within(plan).getByText(wholeText('Create an app'))).toBeTruthy()
-  fireEvent.click(within(plan).getByLabelText('Details: Create an app'))
+  expect(within(plan).getByText('Create an app')).toBeTruthy()
+  fireEvent.click(within(plan).getByRole('button', { name: 'Create an app' }))
   expect((await within(plan).findByText(/create_app/)).tagName).toBe('PRE')
   expect(within(plan).getByRole('link', { name: 'Open the app' }).getAttribute('href')).toBe(appPath(1, 2, 5))
 

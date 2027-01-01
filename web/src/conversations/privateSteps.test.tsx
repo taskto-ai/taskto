@@ -94,7 +94,9 @@ test.each([
     { id: 'b', key: 'b', name: 'search_docs' },
   ])
   const line = (await screen.findByText(said)).closest('.ui-chat-tool')
-  expect(line?.querySelector('details')).toBeNull()
-  expect(document.querySelector('.ui-chat-fold')).toBeNull()
+  expect(line).not.toBeNull()
+  expect(line?.querySelector('button, details')).toBeNull()
+  expect(document.querySelector('.ui-chat-steps-head')).toBeNull()
+  expect(document.querySelectorAll('.ui-chat-tool')).toHaveLength(3)
   expect(document.body.textContent).not.toContain('private_step')
 })

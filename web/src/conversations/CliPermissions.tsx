@@ -15,6 +15,7 @@ import { useLoad } from '../load'
 import { useChanged } from '../memo'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
+import { Disclosure } from '../ui/Disclosure'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Tooltip } from '../ui/Tooltip'
@@ -150,7 +151,15 @@ function permissionAction(q: CliQuestion, cli: string, t: T) {
   }
 }
 
-function QuestionBody({ question, child }: { question: CliQuestion; child?: AskingChild }) {
+function QuestionBody({
+  question,
+  described,
+  child,
+}: {
+  question: CliQuestion
+  described: boolean
+  child?: AskingChild
+}) {
   const t = useT()
   const command = questionKind(question) === 'command'
   const input =
@@ -159,19 +168,22 @@ function QuestionBody({ question, child }: { question: CliQuestion; child?: Aski
         {question.input}
       </pre>
     ) : null
-  const upfront = command && input
+  const upfront = (command || !described) && input
   return (
     <>
       {upfront}
       {question.input_cut && <p>{t('conversations.approval.cutByCli')}</p>}
-      <details>
-        <summary aria-label={controlOf(t, child)(t('conversations.question.details'))}>
-          {t('conversations.question.details')}
-        </summary>
-        <p>{t('conversations.question.tool', { tool: question.tool })}</p>
-        <p>{t('conversations.question.setting')}</p>
-        {!upfront && input}
-      </details>
+      <Disclosure
+        look="text"
+        label={controlOf(t, child)(t('conversations.question.details'))}
+        summary={t('conversations.question.details')}
+      >
+        <div className="ui-chat-question-more">
+          <p>{t('conversations.question.tool', { tool: question.tool })}</p>
+          <p>{t('conversations.question.setting')}</p>
+          {!upfront && input}
+        </div>
+      </Disclosure>
     </>
   )
 }
@@ -241,7 +253,7 @@ export function CliQuestions({
               {child?.head}
               {action && <p>{action.detail}</p>}
               <p>{t('conversations.question.explanation')}</p>
-              <QuestionBody question={q} child={child} />
+              <QuestionBody question={q} described={Boolean(action)} child={child} />
               <span className="ui-chat-question-actions">
                 <Button
                   size="sm"

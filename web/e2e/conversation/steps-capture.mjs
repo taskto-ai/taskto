@@ -23,7 +23,7 @@ try {
         for (const [size, viewport] of Object.entries(sizes)) {
           const page = await browser.newPage({ viewport, colorScheme, hasTouch: size === 'phone' })
           await page.goto(`${server.resolvedUrls.local[0]}e2e/conversation/index.html?s=${scenario}&dir=${dir}&lang=en`)
-          const summary = page.locator('.ui-chat-tool-output > summary').first()
+          const summary = page.locator('.ui-chat-tool .ui-disclosure-button').first()
           await summary.waitFor({ timeout: 15000 })
           const name = [scenario, colorScheme, dir, size].join('-')
           if (scenario === 'steps') {
@@ -41,8 +41,8 @@ try {
           })
           await page.screenshot({ path: join(out, `${name}.png`) })
           if (scenario === 'steps') {
-            await page.locator('.ui-chat-step-fold > summary').last().click()
-            await page.locator('.ui-chat-work > .ui-chat-tool-output > summary').click()
+            await page.locator('.ui-chat-step-fold .ui-disclosure-button').last().click()
+            await page.locator('.ui-chat-work > .ui-disclosure > .ui-disclosure-head > .ui-disclosure-button').click()
             await page.locator('.ui-chat-output').first().scrollIntoViewIfNeeded()
             await page.screenshot({ path: join(out, `${name}-raw.png`) })
           }

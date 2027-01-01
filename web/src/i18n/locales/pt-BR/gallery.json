@@ -260,6 +260,11 @@
     "fileDrop": {
       "label": "Anexo",
       "chosen": "Com arquivos escolhidos"
+    },
+    "disclosure": {
+      "line": "A linha inteira abre, com um estado ou uma hora no fim",
+      "text": "Sozinho, ao lado de outro texto",
+      "more": "Detalhes"
     }
   }
 }

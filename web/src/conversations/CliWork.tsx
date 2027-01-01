@@ -3,11 +3,12 @@ import { has, type Key, type T, useFormat, useT } from '../i18n'
 import { type LinkHandler, Markdown } from '../markdown'
 import { inAppPath, useOpenBeside } from '../router'
 import { Details } from '../ui/Details'
+import { Disclosure } from '../ui/Disclosure'
 import { Icon, type IconName } from '../ui/Icon'
 import { type CliNotice, denialReason } from './cliNotices'
 import { type CliAnswer, type CliAsk, type CliCallView, type CliStep, cliSteps, describeCall } from './cliSteps'
 
-const LONG = 100
+const LONG = 40
 
 const ICONS: Record<string, IconName> = {
   read: 'file',
@@ -52,7 +53,7 @@ function Step({ step, workspace }: { step: CliStep; workspace: number }) {
     case 'notice':
       return (
         <div className="ui-chat-step-line">
-          <Icon name="info" size={14} className="ui-chat-step-icon" />
+          <Icon name="info" size={16} className="ui-chat-step-icon" />
           <p className="ui-chat-step-text" dir="auto">
             {step.said ? <Said notice={step.said} /> : step.text}
           </p>
@@ -166,27 +167,28 @@ function Line({
   full?: string
 }) {
   const quiet = shellName && icon === 'terminal' && !detail.startsWith('{')
-  const line = (
-    <>
-      <Icon name={icon} size={14} className="ui-chat-step-icon" />
+  const text = (
+    <span className="ui-chat-step-words">
       {name && !quiet && <span className="ui-chat-step-name">{name}</span>}
       {detail && (
-        <code className="ui-chat-step-detail" dir="ltr">
+        <code className="ui-chat-step-detail" dir="ltr" title={full}>
           {full === undefined ? detail : detail.split('\n', 1)[0]}
         </code>
       )}
-    </>
+    </span>
   )
-  if (full === undefined) return <div className="ui-chat-step-line">{line}</div>
+  if (full === undefined)
+    return (
+      <div className="ui-chat-step-line">
+        <Icon name={icon} size={16} className="ui-chat-step-icon" />
+        {text}
+      </div>
+    )
   return (
-    <details className="ui-chat-step-fold">
-      <summary className="ui-chat-step-line ui-chat-step-summary">
-        {line}
-        <Icon name="chevron-down" size={14} className="ui-chat-step-chevron" />
-      </summary>
+    <Disclosure className="ui-chat-step-fold" icon={<Icon name={icon} size={16} />} summary={text}>
       <pre className="ui-chat-step-full" dir="ltr">
         {full}
       </pre>
-    </details>
+    </Disclosure>
   )
 }

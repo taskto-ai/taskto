@@ -420,7 +420,7 @@ test('every control of a child is told apart by its accessible name', async () =
   fakeFetch({ [`GET ${permissionUrl}`]: { body: { requests: [...oneRequest.body.requests, approval] } } })
   const { container } = render(strip([job, { ...job, id: 7, conversation: 13, title: 'Other' }, coding]))
   await screen.findByText('Allow this request')
-  const named = Array.from(container.querySelectorAll('section button, section input, section summary'))
+  const named = Array.from(container.querySelectorAll('section button, section input'))
   expect(named.length).toBeGreaterThan(15)
   for (const control of named) {
     const name = control.getAttribute('aria-label') ?? ''

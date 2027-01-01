@@ -17,10 +17,12 @@ if (params.get('lang')) localStorage.setItem('taskto.locale', params.get('lang')
 const now = Date.now()
 const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
 
+const reads = scenario === 'turn-reader'
+
 const conv = (id: number, title: string, minutes: number) => ({
   id,
   workspace_id: 1,
-  role: 'owner',
+  role: reads ? 'viewer' : 'owner',
   owner: { id: 1, name: 'Ana' },
   title,
   archived_at: null,
@@ -215,6 +217,29 @@ const browserHelp = {
   ],
 }
 
+const turnAsked = user('Compare the launch plan with last quarter and add what is missing to the board.')
+const planPath = 'launch/2027/first-quarter/plans/regional-rollout/launch-plan-with-open-questions.md'
+const turnSteps = () => [
+  ...tool('search_docs', 'Found 4 files', { query: 'launch plan' }),
+  ...tool('read_doc', '# Launch plan', { space_id: 2, path: planPath }),
+  ...tool('read_doc', '# Last quarter', { space_id: 2, path: 'reports/q4.md' }),
+  ...tool('list_cards', '12 cards', { board_id: 4 }),
+  ...tool(
+    'create_card',
+    'this workspace has reached its limit of open cards',
+    { board_id: 4, title: 'Confirm the regional dates with every team before the announcement' },
+    undefined,
+    true,
+  ),
+  ...tool('write_doc', 'Saved', { space_id: 2, path: 'launch/missing.md', content: '# Missing' }),
+]
+const turnAnswer = () =>
+  said(
+    'The plan is missing **three things** that last quarter had:\n\n- A date for the regional rollout\n- An owner for support\n- A review a week before launch\n\nI saved them in `launch/missing.md`. One card could not be added because the board is full.',
+  )
+const turnRunning = said('', [{ name: 'read_doc', args: { space_id: 2, path: planPath } }])
+const turnRunningId = (turnRunning.model[0].content[0] as { id: string }).id
+
 type View = { entries: unknown[]; before?: number; docs?: Record<string, unknown> }
 const views: Record<string, View | undefined> = {
   'tool-states': {
@@ -284,6 +309,22 @@ const views: Record<string, View | undefined> = {
         },
       ),
       said('The report is ready.'),
+    ],
+  },
+  turn: { entries: [turnAsked, ...turnSteps(), turnAnswer()] },
+  'turn-live': {
+    entries: [turnAsked, said('I will look at both plans first.'), ...turnSteps().slice(0, 6), turnRunning],
+    docs: {
+      'pi.live': { run: { taskId: 6 }, tools: [{ callId: turnRunningId, name: 'read_doc', status: 'running' }] },
+    },
+  },
+  'turn-reader': {
+    entries: [
+      turnAsked,
+      ...turnSteps().slice(0, 4),
+      said('', [{ name: 'private_step' }]),
+      ...turnSteps().slice(4, 8),
+      turnAnswer(),
     ],
   },
   'steps-live': {

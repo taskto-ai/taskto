@@ -401,9 +401,13 @@ function joinPrivateSteps(messages: ChatMessage[]): ChatMessage[] {
 function liveOutput(messages: ChatMessage[], slots: unknown) {
   if (!Array.isArray(slots)) return
   for (const slot of slots as Slot[]) {
-    if (slot?.name !== CLI_TOOL || typeof slot.callId !== 'string') continue
-    const use = messages.flatMap((m) => m.tools).findLast((t) => t.id === slot.callId && t.name === CLI_TOOL)
+    if (typeof slot?.callId !== 'string' || slot.name === PRIVATE_STEP) continue
+    const use = messages.flatMap((m) => m.tools).findLast((t) => t.id === slot.callId && t.name === slot.name)
     if (!use) continue
+    if (slot.name !== CLI_TOOL) {
+      if (slot.status === 'running') use.running = true
+      continue
+    }
     use.running = slot.status !== 'done'
     if (typeof slot.output === 'string' && slot.output) use.output = slot.output
   }

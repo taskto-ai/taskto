@@ -2,6 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { disclosureOf, isOpen } from '../test/disclosure'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { ConversationView } from './ConversationView'
 import turn from './testdata/turn-changes.json'
@@ -199,8 +200,8 @@ async function showTurn(entries: unknown[]) {
 test('the answer ends with a list of what the turn changed, each opening its page', async () => {
   await showTurn(turn)
   const title = await screen.findByText('Changed by this reply (3)')
-  const box = title.closest('details') as HTMLDetailsElement
-  expect(box.open).toBe(true)
+  const box = disclosureOf(title) as HTMLElement
+  expect(isOpen(box)).toBe(true)
   const links = within(box).getAllByRole('link')
   expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
     ['a.md', '/w/1/knowledge/3%3Anotes%2Fa.md'],
@@ -248,7 +249,7 @@ test('what was deleted or archived is listed without a link', async () => {
     { id: 4, kind: 'pi.tool', model: [result('b', 'archive_card', { id: 9, board_id: 4, title: 'Old card' })] },
     { id: 5, kind: 'pi.assistant', model: [{ role: 'assistant', content: [{ type: 'text', text: 'Cleaned.' }] }] },
   ])
-  const box = (await screen.findByText('Changed by this reply (2)')).closest('details') as HTMLElement
+  const box = disclosureOf(await screen.findByText('Changed by this reply (2)')) as HTMLElement
   expect(within(box).queryAllByRole('link')).toHaveLength(0)
   expect(within(box).getByText('a.md')).toBeTruthy()
   expect(within(box).getByText('Old card')).toBeTruthy()
@@ -331,7 +332,7 @@ test('boards link to the board, a card the turn only commented on is named by it
     { id: 5, kind: 'pi.tool', model: [result('c', 'run_app_action', { kind: 'delete', id: 12, changed: true })] },
     { id: 6, kind: 'pi.assistant', model: [{ role: 'assistant', content: [{ type: 'text', text: 'Tidied.' }] }] },
   ])
-  const box = (await screen.findByText('Changed by this reply (3)')).closest('details') as HTMLElement
+  const box = disclosureOf(await screen.findByText('Changed by this reply (3)')) as HTMLElement
   expect(
     within(box)
       .getAllByRole('link')

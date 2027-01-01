@@ -11,6 +11,7 @@ import { turnChanges } from './changes'
 import { turnFiles } from './cliFiles'
 import { follow, identityOf, NO_IDENTITIES } from './identities'
 import { Message } from './Message'
+import { stepRuns } from './stepRuns'
 import { TurnFooter } from './TurnFooter'
 import type { ChatMessage, ToolUse, TurnMetrics } from './transcript'
 import { entryOf, HELD_TURN, placeTurns, type TurnGroup } from './turnGroups'
@@ -45,6 +46,7 @@ export function ChatTranscript({
   showProviderText = false,
   activity,
   startNotes,
+  waiting,
 }: {
   workspace: number
   jobs?: Child[]
@@ -71,6 +73,7 @@ export function ChatTranscript({
   showProviderText?: boolean
   activity?: ActivityDisplay
   startNotes?: ReactNode
+  waiting?: ReadonlySet<string>
 }) {
   const t = useT()
   const f = useFormat()
@@ -83,7 +86,8 @@ export function ChatTranscript({
   const column = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const [unseen, setUnseen] = useState(false)
-  useStickToBottom(scroller, column, atBottom, setUnseen)
+  const byHand = useRef(false)
+  useStickToBottom(scroller, column, atBottom, byHand, setUnseen)
   useLayoutEffect(() => {
     if (sends === 0) return
     atBottom.current = true
@@ -104,6 +108,12 @@ export function ChatTranscript({
   const changes = turnChanges(messages)
   const files = turnFiles(messages)
   const saved = filesOfTurns(messages, files)
+  const childrenOf = (key: string) => groups.get(entryOf(key) ?? -1)
+  const runs = stepRuns(
+    messages,
+    (key) => Boolean(placed.get(key)?.day),
+    (key) => changes.has(key) || files.has(key) || Boolean(childrenOf(key)) || Boolean(placed.get(key)?.footer),
+  )
   const spaces = useLoad(
     () =>
       files.size > 0
@@ -145,7 +155,13 @@ export function ChatTranscript({
         if (atBottom.current) setUnseen(false)
       }}
     >
-      <div className="ui-chat-column" ref={column}>
+      <div
+        className="ui-chat-column"
+        ref={column}
+        onClickCapture={(e) => {
+          if ((e.target as Element).closest('.ui-disclosure-button')) holdPlace(byHand)
+        }}
+      >
         {truncated && (
           <div className="ui-chat-earlier">
             <Button size="sm" onClick={loadEarlier} disabled={loadingEarlier}>
@@ -168,6 +184,9 @@ export function ChatTranscript({
               )}
               <Message
                 message={m}
+                steps={runs.steps.get(m.key)}
+                live={running && m.key === runs.newest}
+                waiting={waiting}
                 people={people}
                 peopleKnown={peopleKnown}
                 workspace={workspace}
@@ -183,12 +202,8 @@ export function ChatTranscript({
                   running && m.failed === true && (m === last || (last?.pending === true && m === messages.at(-2)))
                 }
               />
-              {groups.has(entryOf(m.key) ?? -1) && m.role === 'assistant' && (
-                <ChildResults
-                  jobs={groups.get(entryOf(m.key) ?? -1) ?? []}
-                  workspace={workspace}
-                  accounts={childAccounts}
-                />
+              {m.role === 'assistant' && childrenOf(m.key) && (
+                <ChildResults jobs={childrenOf(m.key) ?? []} workspace={workspace} accounts={childAccounts} />
               )}
               {place?.footer && <TurnFooter group={place.footer} base={base} canRetry={canRetry} onSent={onSent} />}
             </Fragment>
@@ -221,6 +236,15 @@ export function ChatTranscript({
       </div>
       {unseen && <NewBelow onJump={followEnd} />}
     </div>
+  )
+}
+
+function holdPlace(byHand: RefObject<boolean>) {
+  byHand.current = true
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      byHand.current = false
+    }),
   )
 }
 
@@ -276,6 +300,7 @@ function useStickToBottom(
   scroller: RefObject<HTMLDivElement | null>,
   column: RefObject<HTMLDivElement | null>,
   atBottom: RefObject<boolean>,
+  byHand: RefObject<boolean>,
   onUnseen: (unseen: boolean) => void,
 ) {
   useEffect(() => {
@@ -295,6 +320,12 @@ function useStickToBottom(
         return
       }
       const now = distanceFromEnd(el)
+      if (byHand.current) {
+        byHand.current = false
+        atBottom.current = now < FOLLOW_PX
+        away = now
+        return
+      }
       if (atBottom.current || now < FOLLOW_PX) {
         atBottom.current = true
         onUnseen(false)
@@ -315,5 +346,5 @@ function useStickToBottom(
       observer.disconnect()
       el.removeEventListener('scroll', remember)
     }
-  }, [scroller, column, atBottom, onUnseen])
+  }, [scroller, column, atBottom, byHand, onUnseen])
 }

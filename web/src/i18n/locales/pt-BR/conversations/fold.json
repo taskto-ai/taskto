@@ -9,7 +9,10 @@
       "tools_other": "Usou {count} ferramentas",
       "failed_many": "{count} não funcionaram",
       "failed_one": "{count} não funcionou",
-      "failed_other": "{count} não funcionaram"
+      "failed_other": "{count} não funcionaram",
+      "steps_one": "{count} etapa",
+      "steps_other": "{count} etapas",
+      "steps_many": "{count} etapas"
     }
   }
 }

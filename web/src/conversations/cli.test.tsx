@@ -8,6 +8,7 @@ import { parseRoute, usePath } from '../router'
 import { LOGIN_POLL_MS } from '../settings/CliAccountsTab'
 import { chatPreferences, PREFERENCES } from '../test/chatPreferences'
 import { isNonPresenceWrite } from '../test/chatRequests'
+import { disclosureOf, isOpen } from '../test/disclosure'
 import { type Call, fakeFetch, fakeStreams } from '../test/fakes'
 import { QUESTIONS_POLL_MS } from './CliPermissions'
 import { ConversationsPage } from './ConversationsPage'
@@ -186,7 +187,7 @@ test('a CLI’s turn shows as that CLI’s work, in steps, with the raw output o
   expect(screen.getByText('Claude Code is working')).toBeTruthy()
   expect(screen.queryByText(/Used cli_turn/)).toBeNull()
   const work = screen.getByRole('region', { name: 'Steps: Claude Code is working' })
-  expect(work.closest('details')?.open).toBe(true)
+  expect(isOpen(disclosureOf(work))).toBe(true)
   expect([...work.querySelectorAll('.ui-chat-step')].map((step) => step.textContent)).toEqual([
     'Looking at the tests',
     'npm test',
@@ -436,9 +437,9 @@ test('a CLI’s question shows with Allow and Deny; the answer goes to the serve
   act(() => es.send(running('Looking at the tests\n? Claude Code asks to use Bash: echo hello\n')))
   const question = await screen.findByRole('region', { name: 'Claude Code asks to use Bash' })
   expect(question.textContent).toContain('Claude Code wants to run a command.')
-  expect(within(question).getByText('Tool: Bash').closest('details')?.open).toBe(false)
+  expect(within(question).queryByText('Tool: Bash')).toBeNull()
   fireEvent.click(within(question).getByText('Details'))
-  expect(within(question).getByText('Tool: Bash').closest('details')?.open).toBe(true)
+  expect(within(question).getByText('Tool: Bash')).toBeTruthy()
   expect(within(question).getByText('echo hello <b>x</b>').tagName).toBe('PRE')
   fireEvent.click(within(question).getByRole('button', { name: 'Deny' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Claude Code asks to use Bash' })).toBeNull())
@@ -710,14 +711,14 @@ const cliRoutes = {
   'GET /api/me/cli-accounts': { body: accounts(account('claude', 'Claude Code', 'connected')) },
 }
 
-const workFold = () => document.querySelector('.ui-chat-tool-output') as HTMLDetailsElement
+const workFold = () => document.querySelector('.ui-chat-tool')
 
 test('a CLI’s work is open while it works and folds once it is done', async () => {
   const { es } = await open(cliRoutes, running('Testing\n'))
-  expect(workFold().open).toBe(true)
+  expect(isOpen(workFold())).toBe(true)
   act(() => es.send(done('Testing\nok')))
   await waitFor(() => expect(screen.getByText('Claude Code worked')).toBeTruthy())
-  expect(workFold().open).toBe(false)
+  expect(isOpen(workFold())).toBe(false)
   fireEvent.click(screen.getByText('Claude Code worked'))
   expect((await screen.findByRole('region', { name: 'Steps: Claude Code worked' })).textContent).toContain('ok')
 })
@@ -731,7 +732,7 @@ test.each([
   touch(screen.getByRole('region', { name: 'Steps: Claude Code is working' }))
   act(() => es.send(done('Testing\nok')))
   await waitFor(() => expect(screen.getByText('Claude Code worked')).toBeTruthy())
-  expect(workFold().open).toBe(true)
+  expect(isOpen(workFold())).toBe(true)
 })
 
 test('work the person closed stays closed while the CLI goes on', async () => {
@@ -739,7 +740,7 @@ test('work the person closed stays closed while the CLI goes on', async () => {
   fireEvent.click(screen.getByText('Claude Code is working'))
   await waitFor(() => expect(screen.queryByRole('region', { name: /^Steps:/ })).toBeNull())
   act(() => es.send(running('Testing\nmore\n')))
-  expect(workFold().open).toBe(false)
+  expect(isOpen(workFold())).toBe(false)
 })
 
 test('the answer on its way shows on its own button', async () => {

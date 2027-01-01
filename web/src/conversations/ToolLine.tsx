@@ -1,20 +1,21 @@
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from 'react'
-import { type ActivityDisplay, CLI_PRODUCTS } from '../api'
+import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react'
+import type { ActivityDisplay } from '../api'
 import { appPath } from '../apps/route'
-import { has, type Key, type T, useT } from '../i18n'
+import { useT } from '../i18n'
 import { Link, useOpenBeside } from '../router'
 import { Details } from '../ui/Details'
+import { Disclosure, DisclosureButton, useDisclosure } from '../ui/Disclosure'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
-import { ShimmerText } from '../ui/ShimmerText'
 import { Skeleton } from '../ui/Skeleton'
 import { Spinner } from '../ui/Spinner'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { CliWork } from './CliWork'
-import { useDisclosure } from './disclosure'
 import { MemoryProposal } from './MemoryProposal'
 import { RoutineProposal } from './RoutineProposal'
 import { refusedRoutine } from './refusedRoutine'
+import { StepLabel } from './StepLabel'
+import { type StepState, stepIcon, stepSentence, stepState, stepText } from './stepText'
 import {
   APP_TOOLS,
   type AppRef,
@@ -59,93 +60,183 @@ export function toolRuns(tools: ToolUse[]): (ToolUse | ToolUse[])[] {
   return out
 }
 
-export function ToolRuns({
-  tools,
-  workspace,
-  apps,
-  showToolInput = false,
-  activity = 'collapsed',
-}: {
-  tools: ToolUse[]
+const NONE: ReadonlySet<string> = new Set()
+
+function keyed(tools: ToolUse[]): { key: string; tool: ToolUse }[] {
+  const seen = new Map<string, number>()
+  return tools.map((tool) => {
+    const again = seen.get(tool.id) ?? 0
+    seen.set(tool.id, again + 1)
+    return { key: again ? `${tool.id}~${again}` : tool.id, tool }
+  })
+}
+
+type Shown = {
   workspace: number
   apps: Set<ToolUse>
   showToolInput?: boolean
+  waiting?: ReadonlySet<string>
+}
+
+export function ToolRuns({
+  tools,
+  live,
+  activity = 'collapsed',
+  ...shown
+}: Shown & {
+  tools: ToolUse[]
+  live?: boolean
   activity?: ActivityDisplay
 }) {
   const openWhileWorking = activity === 'while_working'
-  return toolRuns(shownTools(tools, activity)).map((item) =>
-    Array.isArray(item) ? (
-      <ToolFold
-        key={item[0].id}
-        tools={item}
-        workspace={workspace}
-        apps={apps}
-        showToolInput={showToolInput}
+  const shownNow = shownTools(tools, activity)
+  const keys = new Map(keyed(shownNow).map(({ key, tool }) => [tool, key]))
+  const items = toolRuns(shownNow)
+  return items.map((item, i) => {
+    const first = Array.isArray(item) ? item[0] : item
+    const key = keys.get(first)
+    if (!Array.isArray(item) && (stays(item) || item.name === PRIVATE_STEP))
+      return <ToolLine key={key} tool={item} {...lineProps(item, shown)} openWhileWorking={openWhileWorking} />
+    return (
+      <StepGroup
+        key={key}
+        tools={Array.isArray(item) ? item : [item]}
+        live={Boolean(live) && i === items.length - 1}
         openWhileWorking={openWhileWorking}
+        {...shown}
       />
-    ) : (
-      <ToolLine
-        key={item.id}
-        tool={item}
-        workspace={workspace}
-        launched={apps.has(item)}
-        showToolInput={showToolInput}
-        openWhileWorking={openWhileWorking}
-      />
-    ),
+    )
+  })
+}
+
+const lineProps = (tool: ToolUse, { workspace, apps, showToolInput, waiting = NONE }: Shown) => ({
+  workspace,
+  launched: apps.has(tool),
+  showToolInput,
+  waiting: waiting.has(tool.key),
+})
+
+function StepGroup({
+  tools,
+  live,
+  openWhileWorking,
+  ...shown
+}: Shown & {
+  tools: ToolUse[]
+  live: boolean
+  openWhileWorking: boolean
+}) {
+  const { showToolInput = false, waiting = NONE } = shown
+  const list = useId()
+  const running = tools.filter((tool) => tool.running)
+  const { open, toggle, show } = useDisclosure(openWhileWorking && (live || running.length > 0))
+  const asking = running.find((tool) => waiting.has(tool.key))
+  const now = asking ?? running.at(-1)
+  const asks = Boolean(asking)
+  const many = tools.length > 1
+  const lines = keyed(tools).filter(({ tool }) => !many || open || isFailed(tool))
+  return (
+    <div className="ui-chat-steps-group">
+      {many && (
+        <div className="ui-chat-steps-head">
+          <DisclosureButton
+            open={open}
+            onToggle={toggle}
+            controls={lines.length > 0 ? list : undefined}
+            icon={<GroupMark now={now} waiting={asks} />}
+            end={(now || tools.some(isFailed)) && <GroupState tools={tools} now={now} waiting={asks} />}
+          >
+            <GroupLabel tools={tools} now={now} waiting={asks} showToolInput={showToolInput} />
+          </DisclosureButton>
+        </div>
+      )}
+      {lines.length > 0 && (
+        <div id={list} className="ui-chat-steps-lines" data-nested={many || undefined}>
+          {lines.map(({ key, tool }) => (
+            <ToolLine
+              key={key}
+              tool={tool}
+              {...lineProps(tool, shown)}
+              openWhileWorking={openWhileWorking}
+              onOpened={show}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
-function ToolFold({
+const isFailed = (tool: ToolUse) => Boolean(tool.failed) && !tool.running
+
+function GroupMark({ now, waiting }: { now?: ToolUse; waiting: boolean }) {
+  return now ? <StepMark state={waiting ? 'waiting' : 'running'} name={now.name} /> : <Icon name="agent" size={16} />
+}
+
+function GroupLabel({
   tools,
-  workspace,
-  apps,
+  now,
+  waiting,
   showToolInput,
-  openWhileWorking,
 }: {
   tools: ToolUse[]
-  workspace: number
-  apps: Set<ToolUse>
+  now?: ToolUse
+  waiting: boolean
   showToolInput: boolean
-  openWhileWorking: boolean
 }) {
   const t = useT()
-  const running = tools.some((tool) => tool.running)
-  const { open, onToggle } = useDisclosure(openWhileWorking && running)
-  const count = tools.every((tool) => tool.name === CLI_TOOL)
+  if (now) return <StepLabel text={stepText(t, now, showToolInput, waiting)} moving={!waiting} />
+  const action = tools.every((tool) => tool.name === CLI_TOOL)
     ? t('conversations.fold.commands', { count: tools.length })
     : t('conversations.fold.tools', { count: tools.length })
-  const failed = tools.filter((tool) => tool.failed && !tool.running).length
-  const activity = toolLabel(t, tools[0], showToolInput)
-  const sharedActivity = tools.every((tool) => toolLabel(t, tool, showToolInput) === activity)
+  const [first, ...others] = tools.map((tool) => stepSentence(t, tool, showToolInput))
+  return <StepLabel text={others.every((other) => other === first) ? { action, target: first } : { action }} />
+}
+
+function GroupState({ tools, now, waiting }: { tools: ToolUse[]; now?: ToolUse; waiting: boolean }) {
+  const t = useT()
+  const failed = tools.filter(isFailed).length
   return (
-    <details className="ui-chat-fold" open={open} onToggle={onToggle}>
-      <summary className="ui-chat-fold-summary">
-        {running && <Spinner size="sm" />}
-        <Details
-          items={[
-            count,
-            sharedActivity && activity,
-            failed > 0 && (
-              <span className="ui-chat-tool-failed">{t('conversations.fold.failed', { count: failed })}</span>
-            ),
-          ]}
-        />
-        <Icon name="chevron-down" size={14} className="ui-chat-fold-chevron" />
-      </summary>
-      <div className="ui-chat-fold-body">
-        {tools.map((tool) => (
-          <ToolLine
-            key={tool.id}
-            tool={tool}
-            workspace={workspace}
-            launched={apps.has(tool)}
-            showToolInput={showToolInput}
-            openWhileWorking={openWhileWorking}
-          />
-        ))}
-      </div>
-    </details>
+    <Details
+      className="ui-chat-steps-facts"
+      items={[
+        failed > 0 && (
+          <span className="ui-chat-tool-state" data-state="failed">
+            {t('conversations.fold.failed', { count: failed })}
+          </span>
+        ),
+        waiting && <StateWord state="waiting" />,
+        now && t('conversations.fold.steps', { count: tools.length }),
+      ]}
+    />
+  )
+}
+
+const MARKS = { failed: 'alert', refused: 'block', waiting: 'clock' } as const
+
+function StepMark({ state, name }: { state: StepState; name: string }) {
+  if (state === 'running') return <Spinner size="sm" />
+  if (state === 'done') return <Icon name={stepIcon(name)} size={16} />
+  return (
+    <span className="ui-chat-tool-mark" data-state={state}>
+      <Icon name={MARKS[state]} size={16} />
+    </span>
+  )
+}
+
+const WORDS = {
+  running: 'conversations.tool.running',
+  waiting: 'conversations.tool.waiting',
+  failed: 'conversations.tool.failed',
+  refused: 'conversations.tool.refused',
+} as const
+
+function StateWord({ state }: { state: Exclude<StepState, 'done'> }) {
+  const t = useT()
+  return (
+    <span className="ui-chat-tool-state" data-state={state}>
+      {t(WORDS[state])}
+    </span>
   )
 }
 
@@ -155,85 +246,47 @@ export function ToolLine({
   launched,
   showToolInput = false,
   openWhileWorking = false,
+  waiting = false,
+  onOpened,
 }: {
   tool: ToolUse
   workspace: number
   launched: boolean
   showToolInput?: boolean
   openWhileWorking?: boolean
+  waiting?: boolean
+  onOpened?: () => void
 }) {
   const t = useT()
-  const { beside } = useOpenBeside()
+  const disclosure = useDisclosure(openWhileWorking && Boolean(tool.running) && Boolean(tool.output))
   if (tool.name === PRIVATE_STEP) {
     return (
       <div className="ui-chat-tool">
         <p className="ui-chat-tool-line">
-          <Icon name="lock" size={14} />
-          <span className="ui-chat-tool-label">{t('conversations.tool.private')}</span>
+          <Icon name="lock" size={16} className="ui-chat-tool-lock" />
+          <span>{t('conversations.tool.private')}</span>
         </p>
       </div>
     )
   }
-  const label = toolLabel(t, tool, showToolInput)
-  const failed = Boolean(tool.failed) && !tool.running
-  const refused = failed ? refusedRoutine(t, tool) : null
-  const line = (
-    <>
-      {tool.running ? (
-        <Spinner size="sm" />
-      ) : failed ? (
-        <Icon name="alert" size={14} className="ui-chat-tool-failed" />
-      ) : (
-        <Icon name="check" size={14} className="ui-chat-tool-check" />
-      )}
-      <span className="ui-chat-tool-label">{tool.running ? <ShimmerText>{label}</ShimmerText> : label}</span>
-      {failed && <span className="ui-chat-tool-failed">{t('conversations.tool.failed')}</span>}
-    </>
-  )
-  const detailsLabel = t('conversations.tool.detailsFor', { activity: label })
-  const callDetails = (
-    <ToolOutput label={detailsLabel}>
-      {tool.name}
-      {showToolInput && tool.input !== undefined ? `\n${JSON.stringify(tool.input, null, 2)}` : ''}
-      {failed && showToolInput && tool.reason ? `\n\n${tool.reason}` : ''}
-    </ToolOutput>
-  )
-  const details = (
-    <Disclosed label={detailsLabel} title={() => t('conversations.tool.details')}>
-      {callDetails}
-    </Disclosed>
-  )
+  const state = stepState(tool, showToolInput, waiting)
+  const refused = tool.failed && !tool.running ? refusedRoutine(t, tool) : null
+  const saysItself = state === 'running' && tool.name === CLI_TOOL
+  const toggle = () => {
+    if (!disclosure.open) onOpened?.()
+    disclosure.toggle()
+  }
   return (
-    <div className="ui-chat-tool">
-      {tool.output ? (
-        <CliOutput
-          opensByItself={openWhileWorking && Boolean(tool.running)}
-          output={tool.output}
-          line={line}
-          label={label}
-          workspace={workspace}
-        >
-          {callDetails}
-        </CliOutput>
-      ) : (
-        <p className="ui-chat-tool-line">
-          {line}
-          {tool.app && !launched && (
-            <Link
-              className="ui-chat-tool-link"
-              href={appPath(workspace, tool.app.space, tool.app.app)}
-              onClick={(e) => {
-                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !tool.app) return
-                e.preventDefault()
-                beside(appPath(workspace, tool.app.space, tool.app.app))
-              }}
-            >
-              {t('conversations.openApp')}
-            </Link>
-          )}
-        </p>
-      )}
-      {!tool.output && details}
+    <div className="ui-chat-tool" data-state={state}>
+      <Disclosure
+        state={{ open: disclosure.open, toggle }}
+        icon={<StepMark state={state} name={tool.name} />}
+        summary={<StepLabel text={stepText(t, tool, showToolInput, waiting)} moving={state === 'running'} />}
+        end={state !== 'done' && !saysItself && <StateWord state={state} />}
+        action={tool.app && !launched && <AppLink workspace={workspace} app={tool.app} />}
+      >
+        <StepDetails tool={tool} workspace={workspace} showToolInput={showToolInput} keep={disclosure.keep} />
+      </Disclosure>
       {refused && (
         <Notice tone="warning" live={false}>
           {refused}
@@ -246,66 +299,76 @@ export function ToolLine({
   )
 }
 
-function Disclosed({
-  label,
-  title,
-  children,
-}: {
-  label?: string
-  title: (open: boolean) => string
-  children: ReactNode
-}) {
-  const { open, onToggle } = useDisclosure(false)
+function AppLink({ workspace, app }: { workspace: number; app: AppRef }) {
+  const t = useT()
+  const { beside } = useOpenBeside()
+  const path = appPath(workspace, app.space, app.app)
   return (
-    <details className="ui-chat-tool-output" open={open} onToggle={onToggle}>
-      <summary className="ui-chat-tool-line" aria-label={label}>
-        {title(open)}
-        <Icon name="chevron-down" size={14} className="ui-chat-tool-chevron" />
-      </summary>
-      {open && children}
-    </details>
+    <Link
+      className="ui-chat-tool-link"
+      href={path}
+      onClick={(e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        beside(path)
+      }}
+    >
+      {t('conversations.openApp')}
+    </Link>
   )
 }
 
-function CliOutput({
-  opensByItself,
-  output,
-  line,
-  label,
+function callText(tool: ToolUse, showToolInput: boolean): string {
+  if (!showToolInput) return tool.name
+  const input = tool.input === undefined ? '' : `\n${JSON.stringify(tool.input, null, 2)}`
+  return `${tool.name}${input}${isFailed(tool) && tool.reason ? `\n\n${tool.reason}` : ''}`
+}
+
+function StepDetails({
+  tool,
   workspace,
-  children,
+  showToolInput,
+  keep,
 }: {
-  opensByItself: boolean
-  output: string
-  line: ReactNode
-  label: string
+  tool: ToolUse
   workspace: number
-  children: ReactNode
+  showToolInput: boolean
+  keep: () => void
 }) {
   const t = useT()
-  const { open, onToggle, keep } = useDisclosure(opensByItself)
+  const activity = stepSentence(t, tool, showToolInput)
+  const call = (
+    <ToolOutput label={t('conversations.tool.detailsFor', { activity })}>{callText(tool, showToolInput)}</ToolOutput>
+  )
+  if (!tool.output) return call
   return (
-    <details className="ui-chat-tool-output" open={open} onToggle={onToggle}>
-      <summary className="ui-chat-tool-line">
-        {line}
-        <Icon name="chevron-down" size={14} className="ui-chat-tool-chevron" />
-      </summary>
-      {open && (
-        <section
-          className="ui-chat-work"
-          aria-label={t('conversations.steps.label', { activity: label })}
-          onPointerDown={keep}
-          onWheel={keep}
-          onKeyDown={keep}
-        >
-          <CliWork output={output} workspace={workspace} />
-          <Disclosed title={(shown) => t(shown ? 'conversations.steps.hideRaw' : 'conversations.steps.showRaw')}>
-            <ToolOutput label={t('conversations.tool.outputFor', { activity: label })}>{output}</ToolOutput>
-            {children}
-          </Disclosed>
-        </section>
-      )}
-    </details>
+    <section
+      className="ui-chat-work"
+      aria-label={t('conversations.steps.label', { activity })}
+      onPointerDown={keep}
+      onWheel={keep}
+      onKeyDown={keep}
+    >
+      <CliWork output={tool.output} workspace={workspace} />
+      <RawOutput label={t('conversations.tool.outputFor', { activity })} output={tool.output}>
+        {call}
+      </RawOutput>
+    </section>
+  )
+}
+
+function RawOutput({ label, output, children }: { label: string; output: string; children: ReactNode }) {
+  const t = useT()
+  const state = useDisclosure()
+  return (
+    <Disclosure
+      look="text"
+      state={state}
+      summary={t(state.open ? 'conversations.steps.hideRaw' : 'conversations.steps.showRaw')}
+    >
+      <ToolOutput label={label}>{output}</ToolOutput>
+      {children}
+    </Disclosure>
   )
 }
 
@@ -341,29 +404,4 @@ function InlineApp({ workspace, app }: { workspace: number; app: AppRef }) {
       <AppPreview workspace={workspace} space={app.space} app={app.app} />
     </Suspense>
   )
-}
-
-function toolLabel(t: T, tool: ToolUse, showToolInput: boolean): string {
-  if (tool.name === HELP_TOOL) return t('conversations.tool.help')
-  if (tool.name !== CLI_TOOL) {
-    const key = `conversations.tool.labels.${tool.name}`
-    if (!has(key)) return t('conversations.tool.unknown')
-    const args =
-      showToolInput && tool.input && typeof tool.input === 'object' && !Array.isArray(tool.input)
-        ? (tool.input as Record<string, unknown>)
-        : undefined
-    if (tool.name === 'search_docs' && typeof args?.query === 'string' && args.query.trim())
-      return t('conversations.tool.searchQuery', { query: args.query })
-    const action = t(key as Key)
-    if (
-      ['read_doc', 'write_doc', 'delete_doc', 'restore_doc', 'doc_history'].includes(tool.name) &&
-      typeof args?.path === 'string' &&
-      args.path.trim()
-    )
-      return t('conversations.tool.filePath', { action, path: args.path })
-    return action
-  }
-  if (!tool.cli) return tool.running ? t('conversations.tool.someCliWorking') : t('conversations.tool.someCliWorked')
-  const cli = CLI_PRODUCTS[tool.cli]
-  return tool.running ? t('conversations.tool.cliWorking', { cli }) : t('conversations.tool.cliWorked', { cli })
 }
