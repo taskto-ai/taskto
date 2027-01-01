@@ -807,7 +807,7 @@ desk pane and the app builder.
 - **The controls are one row on one baseline**, in line with the text above them: who answers (the
   agent, then the account), a hairline, how (the model, the effort, the permission), and at the end the
   tools and Send. A row that is too narrow wraps whole controls, and what the person has to read (why a
-  model has no tools, an error) stands above them. The standard assistant's name folds first, then every
+  model has no tools, an error) stands above them. The built-in Assistant's name folds first, then every
   agent's (`web/e2e/app/message-box.e2e.mjs`).
 - **A choice is an icon, a short label and a small quiet arrow.** The short label is the part that
   tells one choice from another ("Work", "Opus 5.6"); the whole name is the control's accessible name,

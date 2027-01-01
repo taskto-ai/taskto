@@ -14,7 +14,7 @@
       "readFailed": "Your chat defaults couldn’t be read. A chat you start now begins without them and asks before acting.",
       "startedFailed": "Couldn’t read the permission of the chat already started, so nothing is sent yet. Your message is kept.",
       "notes": {
-        "agent_unavailable": "Your default agent isn’t available. The standard assistant is used instead.",
+        "agent_unavailable": "Your default agent isn’t available. Assistant is used instead.",
         "model_unavailable": "Your default model isn’t available. Another model is used instead.",
         "model_denied": "This workspace’s agent policy doesn’t allow the default model.",
         "model_unreadable": "The models can’t be read right now, so the model a new chat gets isn’t shown.",

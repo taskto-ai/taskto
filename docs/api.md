@@ -2606,7 +2606,7 @@ Supplying both `agent` and `conversation` returns `400 bad_request`.
 
 Pass `?conversation={id}` to use the same list as the prompt, `list_skills` and
 `read_skill` for that chat. Only the active owner of a private chat gets choices.
-The standard assistant and profiles with `skills_mode: "all"` use every visible skill.
+The built-in assistant and profiles with `skills_mode: "all"` use every visible skill.
 With `"selected"`, the server resolves name conflicts first, then keeps only the
 captured IDs and any valid folder pins. An empty selection still allows folder pins.
 A different skill with the same name cannot stand in for a saved one. Changes to
@@ -12278,7 +12278,7 @@ assistant (or, with `"defaults": "all"`, for the caller's default agent). A miss
 inaccessible profile returns `404 agent_profile_not_found`.
 The server saves a snapshot of the chosen profile in the same transaction as the conversation.
 Subsequent messages and conversation edits cannot change it. A private child inherits that
-snapshot. A guest's copy of a shared chat starts with the standard assistant.
+snapshot. A guest's copy of a shared chat starts with the built-in assistant.
 
 The model is independent of the profile. Without a model it runs on the first model
 the caller can run, as `GET …/models` lists it for them: an operator's provider or a CLI worker
@@ -12291,7 +12291,7 @@ The caller's [chat preferences](#chat-preferences) apply only when `defaults` as
 | Field | Value |
 | --- | --- |
 | `defaults` | Left out: no preference is read. `"all"`: agent, model, effort and permission, for a chat the person starts to talk to the agent. `"model"`: model and effort only, for a chat a screen starts for a task of its own. |
-| `standard_agent` | `true`: the standard assistant on purpose, so the default agent is not used. `400` together with `agent_id`. |
+| `standard_agent` | `true`: the built-in assistant on purpose, so the default agent is not used. `400` together with `agent_id`. |
 | `effort` | `"low"`, `"medium"`, `"high"`, or `"default"` for the engine's own even when the person has a default. |
 | `cli_permissions` | Only `"ask"`, to ask in this chat whatever the default is. `"allow_all"` is `400`: change the conversation instead. |
 
@@ -12531,7 +12531,7 @@ through one check, and it refuses (the tool's error says that tools are off in a
 conversation, `conversation_shared_tools`); a CLI turn can't start and a running one can't
 call a tool or use a workspace account. This holds for the owner's own messages in it as well, and
 returns once the last participant has left and the server has verified that their work is idle.
-A viewer alone leaves ordinary tools available. In every chat, including the standard assistant,
+A viewer alone leaves ordinary tools available. In every chat, including the built-in assistant,
 a viewer hides the owner’s skills from the picker, prompt and tools. `list_skills` returns an
 empty list and `read_skill` returns `404 skill_not_found`. The cloud file tools (`list_file_sources`, `search_files`, `read_file`) are refused once anyone else can read the conversation (`403 conversation_file_sources_private`); the personal browser's page tools (every `browser_*` tool but `browser_close`, which returns only the tab's id) are refused the same way (`403 conversation_browser_private`; the testing browser has no one's logins and is not); the results of `read_file`, `search_files` and every personal-browser page tool (the testing browser's too, which a reader's entries can't tell apart), and every compaction summary, are withheld from a reader's entries, live stream, messages, search and transcript reads, and a conversation that holds a successful one can't be shared, copied or published (`409 conversation_private_attachments`). A conversation on
 a CLI model can't have participants (`409 conversation_shared_cli`, [agent-safety.md](agent-safety.md#4-a-conversation-others-can-post-in-has-no-tools)).

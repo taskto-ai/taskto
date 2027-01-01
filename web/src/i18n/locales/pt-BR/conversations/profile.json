@@ -2,18 +2,17 @@
   "conversations": {
     "profile": {
       "new": "Nova conversa",
-      "standard": "Assistente padrão",
+      "standard": "Assistente",
       "default": "Agente padrão",
       "pick": "Escolha um agente",
       "with": "Escolha um agente, atual {title}",
       "switch": "Escolha um agente para uma nova conversa",
       "switchHelp": "Esta conversa mantém as instruções salvas. Sua escolha abre um novo rascunho.",
-      "stale": "Este agente não está mais disponível. Escolha outro agente ou o assistente padrão.",
+      "stale": "Este agente não está mais disponível. Escolha outro agente ou o Assistente.",
       "unavailable": "Agente indisponível",
       "details": "Dados salvos do agente {title}",
       "privacy": "Só você pode ver estas instruções salvas. Enquanto a conversa estiver compartilhada, o assistente ignora estas orientações e habilidades.",
-      "search": "Buscar agentes disponíveis",
-      "standardShort": "Assistente"
+      "search": "Buscar agentes disponíveis"
     }
   }
 }

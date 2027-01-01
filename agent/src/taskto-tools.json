@@ -4401,7 +4401,7 @@
           "properties": {
             "agent_id": {
               "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }],
-              "description": "the id of a saved agent the person can use; null for the standard assistant"
+              "description": "the id of a saved agent the person can use; null for the built-in assistant"
             },
             "model": {
               "anyOf": [
