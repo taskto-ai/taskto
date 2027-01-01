@@ -248,6 +248,8 @@ test("never answers, or caches, the server's routes", async () => {
     '/healthz',
     '/healthz/backup',
     '/oauth/callback',
+    '/p/token',
+    '/p/token/',
   ]) {
     expect(await sw.request(path), path).toBe('pass')
     expect(await sw.request(path, { mode: 'navigate' }), `navigate ${path}`).toBe('pass')
@@ -287,6 +289,7 @@ test('offline, an app route opens the cached page; a server route is not answere
   expect(await text(await flaky.request('/w/4/boards', { mode: 'navigate' }))).toBe(builtPage)
   expect(await text(await flaky.request('/invite', { mode: 'navigate' }))).toBe(builtPage)
   expect(await flaky.request('/api/me', { mode: 'navigate' })).toBe('pass')
+  expect(await flaky.request('/p/token', { mode: 'navigate' })).toBe('pass')
 })
 
 const WORDS = {

@@ -46,7 +46,8 @@ files (about 370 kB, [design.md](design.md#fonts)) are in the list, so the app i
   (`/w/3/boards`, `/invite#…`) is always the server's page and the router keeps the route. Only
   when the network fails does the worker answer with the cached page, which the app's router
   then draws for that route. The manifest is network first too. The server's own routes (`/api`, `/mcp`, `/cli-mcp`, `/healthz`)
-  are never answered by the worker, offline included. The one exception is the server's public
+  are never answered by the worker, offline included, and neither is a published page (`/p/…`), since the
+  cached page lacks the policy that keeps its frame in place ([publishing.md](publishing.md#file-snapshots)). The one exception is the server's public
   icon, under `/api/branding/icon/`, which is answered from the worker's copy when it has one.
 - **Offline use of apps** ([offline.md](offline.md)) rests on this: the offline view and the apps
   renderer are lazy chunks, which the install fetches with the rest, so a downloaded app can be

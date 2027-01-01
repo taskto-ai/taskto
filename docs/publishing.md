@@ -44,9 +44,21 @@ the entry file. Withdraw and republish to change the selection.
 
 HTML runs inside a sandboxed frame with an opaque origin, no referrer and a policy limited
 to embedded resources. Local HTML links switch pages in the copy. This supports static pages
-and classic scripts. The frame blocks remote subresources, form submissions and direct
-network calls. A script can still navigate its own frame to an external site, which can
-then see the visitor’s IP address. Review scripts before publishing them. Module
+and classic scripts. The frame's own policy blocks remote subresources, `fetch` and form
+submissions. The page around it is served with `Content-Security-Policy: frame-src data:`, so
+the browser refuses to take the frame to another site, whether a script, a link or a refresh
+asks for it. The frame may still move to a `data:` page, which keeps the same limits.
+
+**This does not make a script harmless.** No policy of the page switches off these two:
+
+- **WebRTC.** A script can open a WebRTC connection, which sends packets to a server it
+  chooses. That server sees the visitor's IP address, and the packets can carry data.
+- **Name lookups.** A script can make the browser look up a name it chooses, and text can be
+  part of that name. Whoever runs the domain can read it.
+
+A script can read the whole copy and what a visitor types into the frame, so either can leave
+this way. It can also keep the tab busy. It can't reach into the page around the frame.
+Review scripts before publishing them. Module
 dependency resolution is unavailable. PDFs render to a canvas and also have a download link.
 
 ## Optional updates and audience settings
@@ -141,7 +153,9 @@ an admin; they answer `404` while it is archived anyway.
 By default the public reply has `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow` and
 `Referrer-Policy: no-referrer`, and never sets a cookie on a read. Workspace links use the browser session; bearer tokens are not accepted. The page at `/p/<token>` that the web app serves
 has the last two headers too, so a link inside a published document cannot carry the token to
-another site in a `Referer`. Each client address may read 120 times a minute, unknown tokens
+another site in a `Referer`. That page, with or without a slash at the end and on a
+[custom domain](#custom-domains) too, also has `Content-Security-Policy: frame-src data:`
+([File snapshots](#file-snapshots)); the rest of the web app does not. Each client address may read 120 times a minute, unknown tokens
 included, and each token (by its keyed hash, whoever asks) 120 times a minute
 (`429 publication_rate_limited`, with `Retry-After`). A read also counts a view in a separate
 write that may fail without failing the read.

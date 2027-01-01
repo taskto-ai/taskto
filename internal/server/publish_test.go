@@ -672,6 +672,35 @@ func TestThePageOfALinkIsServedWithoutAReferrerAndOutOfSearch(t *testing.T) {
 	}
 }
 
+func TestOnlyThePageOfALinkLimitsWhereItsFrameMayGo(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "a.md")
+	policy := func(method, path string) string {
+		t.Helper()
+		rec := s.request(method, path, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s = %d", method, path, rec.Code)
+		}
+		return rec.Header().Get("Content-Security-Policy")
+	}
+	for _, path := range []string{"/p/" + p.token, "/p/" + p.token + "/", "/p/anything", "/p/anything/", "/p/a%2Fb", "/p/a%2Fb/"} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			if got := policy(method, path); got != "frame-src data:" {
+				t.Errorf("%s %s has the policy %q", method, path, got)
+			}
+		}
+		if got := s.request(http.MethodGet, path, nil).Header().Get("Referrer-Policy"); got != "no-referrer" {
+			t.Errorf("%s has the referrer policy %q", path, got)
+		}
+	}
+	for _, path := range []string{"/", "/w/1/home", "/w/1/knowledge", "/p/a/b"} {
+		if got := policy(http.MethodGet, path); got != "" {
+			t.Errorf("the app at %s has the policy %q", path, got)
+		}
+	}
+}
+
 func TestTheViewCountIsKeptAndNeverFailsARead(t *testing.T) {
 	s := newPublishStack(t, publicOrigin)
 	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
