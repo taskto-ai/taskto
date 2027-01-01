@@ -717,9 +717,16 @@ Home (`web/src/home/`) is a greeting, the message box and a grid of cards, in th
 - **Green is for the main action.** The send button and the checklist's next step are the only
   green that Home draws. Its meter, marks and links are neutral. What an app draws inside its
   widget is the app's own.
-- **Nothing empty is large.** A card with nothing to show says so in one muted line.
-- **Until a person arranges it, Home chooses.** With nothing placed it lists the recent chats, or a
-  few starting points when there are none. The first built-in item or widget a person places turns
+- **Nothing empty is large.** A card with nothing to show says so in one muted line. That holds
+  for Recent files when the person placed it. While Home chooses, it is left out without files.
+- **Recent files are three files to reopen**, across the spaces the person can read, by when each last
+  changed or was last opened in this browser. A shared space's name is beside the date. While Home
+  chooses, this card and the recent chats wait for each other, so neither resizes the other.
+- **No agent is working** is one muted line in Resume work, where running work is listed. It shows only
+  when the server has answered for every chat and the person has an agent to use. Home says nothing
+  about running work without that card.
+- **Until a person arranges it, Home chooses.** With nothing placed it lists the recent chats and files,
+  or a few starting points when there are no chats. The first built-in item or widget a person places turns
   that off, and from then on Home shows only what was placed.
 
 ## The rules of the interface review

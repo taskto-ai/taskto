@@ -591,6 +591,12 @@ func TestHomeBuiltInsBelongToOneMembership(t *testing.T) {
 	expect(t, w.alice.do(http.MethodPut, resume, struct{}{}), http.StatusNoContent)
 	expect(t, w.bob.do(http.MethodDelete, resume, nil), http.StatusNoContent)
 	expect(t, w.stranger.do(http.MethodPut, boards, struct{}{}), http.StatusNotFound)
+	files := homePath(w.ws, "/built-ins/files")
+	expect(t, w.alice.do(http.MethodPut, files, struct{}{}), http.StatusNoContent)
+	if got := w.home(w.alice).BuiltIns; !slices.Contains(got, "files") {
+		t.Fatalf("Recent files was not added to Home: %v", got)
+	}
+	expect(t, w.alice.do(http.MethodDelete, files, struct{}{}), http.StatusNoContent)
 	expect(t, w.alice.do(http.MethodPut, homePath(w.ws, "/built-ins/unknown"), struct{}{}), http.StatusNotFound)
 
 	after := w.home(w.alice)

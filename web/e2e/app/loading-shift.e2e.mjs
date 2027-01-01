@@ -146,6 +146,54 @@ for (const [where, viewport] of [
     },
     { viewport },
   )
+
+  for (const last of ['recent files', 'recent conversations']) {
+    scenario(
+      `Home stays stable when the ${last} arrive last${where}`,
+      async (s) => {
+        const { page } = s
+        await setUp(s)
+        await watchShifts(page)
+        const at = '2026-01-01T10:00:00Z'
+        const providers = [{ provider: 'test', name: 'Test', scope: 'workspace', models: [{ id: 'm', name: 'M' }] }]
+        const conversations = [1, 2, 3].map((id) => ({
+          id,
+          workspace_id: 1,
+          title: `Plan ${id}`,
+          role: 'owner',
+          created_at: at,
+          updated_at: at,
+        }))
+        const files = ['one.md', 'two.md', 'three.md'].map((path) => ({
+          space_id: 2,
+          space_name: 'Team',
+          space_kind: 'shared',
+          path,
+          time: at,
+        }))
+        const show = {
+          'recent conversations': await hold(page, 'conversations/recent', { conversations }),
+          'recent files': await hold(page, 'recent-files', { files }),
+        }
+        ;(await hold(page, 'models', { providers }))()
+        const first = Object.keys(show).find((name) => name !== last)
+        show[first]()
+        await page.goto('/w/1/home')
+        await page.getByRole('region', { name: 'Set up your workspace' }).waitFor()
+        await page.getByRole('button', { name: 'Add to Home', exact: true }).waitFor()
+        await paint(page)
+        assert.equal(await page.getByRole('region', { name: /^Recent/ }).count(), 0, 'the cards wait for each other')
+        show[last]()
+        await page.getByRole('region', { name: 'Recent files' }).waitFor()
+        await page.getByRole('region', { name: 'Recent conversations' }).waitFor()
+        await paint(page)
+        const shift = await page.evaluate(() => window.__shift)
+        console.log(`layout shift on Home with the ${last} last${where}: ${shift.toFixed(3)}`)
+        assert.ok(shift < STEADY_SHIFT, `Home shifted ${shift.toFixed(3)} with the ${last} last`)
+      },
+      { viewport },
+    )
+  }
 }
 
 for (const name of PAGES) {

@@ -14,14 +14,28 @@ import { Icon } from '../ui/Icon'
 import { Row, Rows } from '../ui/Rows'
 import { HomeCard, RowsSkeleton } from './HomeCard'
 
-export function HomeResume({ workspace, pins }: { workspace: number; pins: HomeItem[] }) {
+export function HomeResume({
+  workspace,
+  pins,
+  agents = false,
+}: {
+  workspace: number
+  pins: HomeItem[]
+  agents?: boolean
+}) {
   const t = useT()
   const online = useOnline()
   const heading = useRef<HTMLHeadingElement>(null)
   return (
     <HomeCard title={t('home.resume.title')} titleRef={heading} className="ui-home-recent">
       {online ? (
-        <ResumeRows key={workspace} workspace={workspace} pins={pins} onRetry={() => heading.current?.focus()} />
+        <ResumeRows
+          key={workspace}
+          workspace={workspace}
+          pins={pins}
+          agents={agents}
+          onRetry={() => heading.current?.focus()}
+        />
       ) : (
         <p className="ui-home-quiet" role="status">
           {t('home.resume.offline')}
@@ -51,7 +65,17 @@ async function resumeBuilder(workspace: number, owner: ConversationListItem, pin
   }
 }
 
-function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: HomeItem[]; onRetry: () => void }) {
+function ResumeRows({
+  workspace,
+  pins,
+  agents,
+  onRetry,
+}: {
+  workspace: number
+  pins: HomeItem[]
+  agents: boolean
+  onRetry: () => void
+}) {
   const t = useT()
   const mounted = useMounted()
   const pinKeys = pins
@@ -72,6 +96,7 @@ function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: Hom
     const builder = owner ? await resumeBuilder(workspace, owner, pins) : null
     return {
       active: owned.filter((item) => item.running && item.id !== builder?.owner?.id).slice(0, 3),
+      idle: owned.every((item) => !item.running && !item.state_unknown && !item.state_unchecked),
       builder,
       last,
       unavailable: Boolean(builder?.unavailable) || owned.some((item) => item.state_unknown),
@@ -89,6 +114,7 @@ function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: Hom
   const owner = data?.builder?.owner
   const hasRows = Boolean(owner || result || data?.active.length)
   const unavailable = Boolean(data === null || data?.unavailable)
+  const sayIdle = Boolean(agents && data?.idle)
   return (
     <div aria-busy={work.loading || undefined}>
       {work.loading && data === undefined && <RowsSkeleton widths={['40%']} />}
@@ -140,7 +166,9 @@ function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: Hom
           </Button>
         </div>
       )}
-      {data && !hasRows && !unavailable && <p className="ui-home-quiet">{t('home.resume.empty')}</p>}
+      {data && !unavailable && (sayIdle || !hasRows) && (
+        <p className="ui-home-quiet">{t(sayIdle ? 'home.resume.idle' : 'home.resume.empty')}</p>
+      )}
     </div>
   )
 }

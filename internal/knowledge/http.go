@@ -61,6 +61,9 @@ func (s *Store) Routes(mux *http.ServeMux, c *access.Checker) {
 	mux.Handle("GET "+space+"/recent-documents", read(func(w http.ResponseWriter, r *http.Request) {
 		s.handleRecentDocuments(w, r, c)
 	}))
+	mux.Handle("GET /api/workspaces/{workspace}/recent-files", c.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.handleRecentFiles(w, r, c)
+	})))
 	mux.Handle("GET "+space+"/history/{path...}", read(s.handleHistory))
 	mux.Handle("POST "+space+"/restore/{path...}", write(s.handleRestore))
 	mux.Handle("DELETE "+space+"/history/{path...}", c.RequireSpaceAdmin(http.HandlerFunc(s.handleRemoveOldVersions)))

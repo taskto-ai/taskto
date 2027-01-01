@@ -87,6 +87,8 @@ var spaceWordsThatAreNoToolsSpace = map[string]string{
 	"integrations other_spaces":       "the admins' route",
 	"integrations approval_spaces":    "the admins' route",
 	"knowledge source_space":          "the copy route",
+	"knowledge space_kind":            "the recent files route, a kind beside space_id",
+	"knowledge space_name":            "the recent files route, a name beside space_id",
 	"search spaces":                   "the places route",
 	"search space_name":               "a name beside space_id",
 	"search workspace":                "a request's workspace",

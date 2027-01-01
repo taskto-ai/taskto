@@ -21,7 +21,7 @@ func TestSkillTextRejectsLinksAndAliases(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		h, old, err := r.newCommit(head, tree, alice, "link")
+		h, old, _, err := r.newCommit(head, tree, alice, "link")
 		if err != nil {
 			return err
 		}

@@ -361,6 +361,8 @@ func SpaceFrom(ctx context.Context) (Space, bool) {
 	return s, ok
 }
 
+func (c *Checker) RequireMember(next http.Handler) http.Handler { return c.auth.RequireMember(next) }
+
 func (c *Checker) RequireSpace(need Access, next http.Handler) http.Handler {
 	return c.auth.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s, ok := c.spaceInPath(w, r)

@@ -2311,6 +2311,14 @@ export type KnowledgeRecentDocument = {
   time: string
 }
 
+export type KnowledgeRecentFile = {
+  space_id: number
+  space_name: string
+  space_kind: string
+  path: string
+  time: string
+}
+
 export type LegalHold = {
   id: number
   kind: string
@@ -3040,6 +3048,10 @@ export type RecentConversations = {
 
 export type RecentDocumentList = {
   docs: KnowledgeRecentDocument[]
+}
+
+export type RecentFileList = {
+  files: KnowledgeRecentFile[]
 }
 
 export type RecordCollection = {

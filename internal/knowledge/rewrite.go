@@ -825,7 +825,7 @@ func (r *repo) oldVersions(ctx context.Context, name string, keep plumbing.Hash)
 }
 
 func (r *repo) record(head *object.Commit, by Author, message string) (string, error) {
-	commit, old, err := r.newCommit(head, head.TreeHash, by, message)
+	commit, old, _, err := r.newCommit(head, head.TreeHash, by, message)
 	if err != nil {
 		return "", err
 	}

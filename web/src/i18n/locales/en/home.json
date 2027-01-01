@@ -44,6 +44,9 @@
     "builtIns": "Add to Home",
     "shortcuts": "Workspace shortcuts",
     "recentChats": "Recent conversations",
+    "recentFiles": "Recent files",
+    "noRecentFiles": "No recent files.",
+    "allFiles": "All files",
     "resume": {
       "title": "Resume work",
       "retry": "Try again",
@@ -53,9 +56,11 @@
       "builder": "App builder",
       "result": "App result",
       "waiting": "Waiting for you",
-      "running": "Running"
+      "running": "Running",
+      "idle": "No agent is working now."
     },
     "builtInHelp": {
+      "files": "Reopen the files you used last, or that changed last.",
       "resume": "Show your active conversations and last app build on Home.",
       "conversations": "Pick up where you left off.",
       "knowledge": "Open your workspace’s files and documents.",
