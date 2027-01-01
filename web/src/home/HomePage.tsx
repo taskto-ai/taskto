@@ -5,15 +5,17 @@ import { routePath } from '../router'
 import { sameSession } from '../session'
 import { ErrorBoundary } from '../shell/ErrorBoundary'
 import { Button, ButtonLink } from '../ui/Button'
-import { EmptyState } from '../ui/EmptyState'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
-import { PaperPlane } from '../ui/PaperPlane'
+import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
-import { HomeBuiltIns } from './HomeBuiltIns'
+import { HomeDate, useGreeting } from './greeting'
+import { ContinueChat, HomePins, HomeShortcuts, RecentConversations, useRecentChats } from './HomeBuiltIns'
+import { HomeCard } from './HomeCard'
 import { HomeComposer, Starters } from './HomeComposer'
 import { HomeCustomize } from './HomeCustomize'
+import { HomeResume } from './HomeResume'
 import { ReleaseCard } from './ReleaseCard'
 import { SetupChecklist } from './SetupChecklist'
 import { homeChanged, homeVersion, useHomeLoad, useHomeVersion } from './store'
@@ -37,9 +39,21 @@ export function neighbours(scope: string, list: HomeItem[], item: HomeItem): str
     .flatMap((i) => ['remove', 'hide'].map((c) => focusName(scope, itemKey(i), c)))
 }
 
-export function HomePage({ workspace, user, admin = false }: { workspace: number; user?: number; admin?: boolean }) {
+export function HomePage({
+  workspace,
+  user,
+  name,
+  admin = false,
+}: {
+  workspace: number
+  user?: number
+  name?: string
+  admin?: boolean
+}) {
   const t = useT()
   const f = useFormat()
+  const greeting = useGreeting(name)
+  const recent = useRecentChats(workspace)
   const heading = useRef<HTMLHeadingElement>(null)
   const customize = useRef<HTMLButtonElement>(null)
   const customizeId = useId()
@@ -135,6 +149,9 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
     ? []
     : (view?.pins ?? []).filter((pin) => pin.state === 'ready' && typeof (pin.label || pin.app_name) === 'string')
   const unconfigured = !!view && !widgets.length && !builtIns.length
+  const latest = recent.data?.[0]
+  const waiting = (!home.data && !home.error) || (unconfigured && !customizing && !recent.data && !recent.error)
+  const showRecent = builtIns.includes('conversations') || (unconfigured && !customizing && !!latest)
   const showWelcome =
     !!view &&
     !customizing &&
@@ -142,15 +159,18 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
     welcome &&
     !widgets.length &&
     !pins.length &&
-    !builtIns.includes('conversations') &&
+    !waiting &&
+    !showRecent &&
     !builtIns.includes('resume')
   const showAdd = unconfigured && !pins.length && !customizing && !showWelcome
   const own = widgets.filter((i) => i.source === 'personal')
   const problem = error ?? home.error
   return (
-    <Page layout="workspace" className="ui-home">
+    <Page layout="collection" className="ui-home">
       <PageHeader
-        title={t('shell.sections.home')}
+        title={greeting}
+        titleText={t('shell.sections.home')}
+        help={<HomeDate />}
         titleRef={heading}
         actions={
           <Button
@@ -169,9 +189,6 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
         <span role="status">{said}</span>
       </VisuallyHidden>
       {problem && <Notice tone="danger">{problem}</Notice>}
-      {user !== undefined && (
-        <ReleaseCard key={user} workspace={workspace} user={user} onDismiss={() => customize.current?.focus()} />
-      )}
       <div className="ui-home-lead">
         <HomeComposer
           key={workspace}
@@ -181,38 +198,53 @@ export function HomePage({ workspace, user, admin = false }: { workspace: number
             const showLibrary =
               ready === false && !showWelcome && !builtIns.includes('knowledge') && !builtIns.includes('boards')
             return (
-              <div className="ui-home-sections" data-composed={(ready && unconfigured) || undefined}>
-                {(showLibrary || showAdd) && (
-                  <div className="ui-home-shortcuts">
-                    {showLibrary && (
-                      <ButtonLink icon="knowledge" href={routePath({ workspace, section: 'knowledge' })}>
-                        {t('home.startAction')}
-                      </ButtonLink>
-                    )}
-                    {showAdd && (
-                      <Button icon="plus" onClick={() => setCustomizing(true)}>
-                        {t('home.emptyAdd')}
-                      </Button>
-                    )}
-                  </div>
-                )}
-                <HomeBuiltIns workspace={workspace} selected={builtIns} pins={pins} />
-                {ready && !customizing && unconfigured && <Starters fill={fill} pinned={pins.length > 0} />}
-                {showWelcome && <WelcomeHome workspace={workspace} onDismiss={dismissWelcome} />}
-                {admin && (
-                  <SetupChecklist
-                    workspace={workspace}
-                    compact={!!home.data && widgets.length > 0}
-                    onDismissed={() => heading.current?.focus()}
-                    onCompleted={() => heading.current?.focus()}
-                  />
-                )}
-              </div>
+              <>
+                <div className="ui-home-quick">
+                  {latest && <ContinueChat workspace={workspace} chat={latest} />}
+                  {recent.loading && !recent.data && <Skeleton width="12rem" />}
+                  <HomeShortcuts workspace={workspace} selected={builtIns} />
+                  {showLibrary && (
+                    <ButtonLink icon="knowledge" href={routePath({ workspace, section: 'knowledge' })}>
+                      {t('home.startAction')}
+                    </ButtonLink>
+                  )}
+                  {showAdd && (
+                    <Button icon="plus" onClick={() => setCustomizing(true)}>
+                      {t('home.emptyAdd')}
+                    </Button>
+                  )}
+                </div>
+                <div className="ui-home-sections">
+                  {user !== undefined && (
+                    <ReleaseCard
+                      key={user}
+                      workspace={workspace}
+                      user={user}
+                      onDismiss={() => customize.current?.focus()}
+                    />
+                  )}
+                  {admin && (
+                    <SetupChecklist
+                      workspace={workspace}
+                      compact={!!home.data && widgets.length > 0}
+                      onDismissed={() => heading.current?.focus()}
+                      onCompleted={() => heading.current?.focus()}
+                    />
+                  )}
+                  {pins.length > 0 && <HomePins workspace={workspace} pins={pins} />}
+                  {builtIns.includes('resume') && <HomeResume workspace={workspace} pins={pins} />}
+                  {showRecent && <RecentConversations workspace={workspace} recent={recent} />}
+                  {ready && !customizing && !waiting && unconfigured && !latest && (
+                    <Starters fill={fill} pinned={pins.length > 0} />
+                  )}
+                  {showWelcome && <WelcomeHome workspace={workspace} onDismiss={dismissWelcome} />}
+                </div>
+              </>
             )
           }}
         />
       </div>
-      {!home.data && !home.error && <WidgetSkeletons />}
+      {waiting && <WidgetSkeletons />}
       {widgets.length > 0 && (
         <ul className="ui-home-widgets" aria-label={t('home.widgets')}>
           {widgets.map((item) => {
@@ -265,20 +297,16 @@ function sizeOf(item: HomeItem): string {
 function WelcomeHome({ workspace, onDismiss }: { workspace: number; onDismiss: () => void }) {
   const t = useT()
   return (
-    <EmptyState
-      level={2}
-      icon={<PaperPlane landing />}
-      title={t('home.startTitle')}
-      actions={
-        <>
-          <ButtonLink icon="knowledge" href={routePath({ workspace, section: 'knowledge' })}>
-            {t('home.startAction')}
-          </ButtonLink>
-          <Button onClick={onDismiss}>{t('home.startDismiss')}</Button>
-        </>
-      }
-    >
-      <p>{t('home.startHelp')}</p>
-    </EmptyState>
+    <HomeCard title={t('home.startTitle')}>
+      <p className="ui-home-copy">{t('home.startHelp')}</p>
+      <div className="ui-home-welcome-actions">
+        <ButtonLink icon="knowledge" href={routePath({ workspace, section: 'knowledge' })}>
+          {t('home.startAction')}
+        </ButtonLink>
+        <Button variant="ghost" onClick={onDismiss}>
+          {t('home.startDismiss')}
+        </Button>
+      </div>
+    </HomeCard>
   )
 }

@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react'
+import { useRef } from 'react'
 import { api, type ConversationListItem, type HomeItem, ws } from '../api'
 import { lastBuilderConversation, readBuilderResult, readBuilderSession, useRecheck } from '../apps/builderSession'
 import { builderPath, builderResultPath } from '../apps/route'
@@ -10,29 +10,24 @@ import { useLoad } from '../load'
 import { useMounted } from '../mounted'
 import { routePath } from '../router'
 import { Button } from '../ui/Button'
-import { Heading } from '../ui/Heading'
 import { Icon } from '../ui/Icon'
 import { Row, Rows } from '../ui/Rows'
-import { Skeleton } from '../ui/Skeleton'
+import { HomeCard, RowsSkeleton } from './HomeCard'
 
 export function HomeResume({ workspace, pins }: { workspace: number; pins: HomeItem[] }) {
   const t = useT()
-  const id = useId()
   const online = useOnline()
   const heading = useRef<HTMLHeadingElement>(null)
   return (
-    <section className="ui-home-section ui-home-recent" aria-labelledby={id}>
-      <Heading level={2} id={id} ref={heading} tabIndex={-1}>
-        {t('home.resume.title')}
-      </Heading>
+    <HomeCard title={t('home.resume.title')} titleRef={heading} className="ui-home-recent">
       {online ? (
         <ResumeRows key={workspace} workspace={workspace} pins={pins} onRetry={() => heading.current?.focus()} />
       ) : (
-        <p className="ui-home-help" role="status">
+        <p className="ui-home-quiet" role="status">
           {t('home.resume.offline')}
         </p>
       )}
-    </section>
+    </HomeCard>
   )
 }
 
@@ -96,13 +91,13 @@ function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: Hom
   const unavailable = Boolean(data === null || data?.unavailable)
   return (
     <div aria-busy={work.loading || undefined}>
-      {work.loading && data === undefined && <Skeleton width="40%" />}
+      {work.loading && data === undefined && <RowsSkeleton widths={['40%']} />}
       {hasRows && (
         <Rows>
           {owner && (
             <Row
               title={<bdi>{conversationTitle(owner)}</bdi>}
-              detail={t('home.resume.builder')}
+              status={t('home.resume.builder')}
               leading={<Icon name="apps" size={18} />}
               href={builderPath(workspace, { kind: 'conversation', conversation: owner.id })}
             />
@@ -110,7 +105,7 @@ function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: Hom
           {result && data?.last && (
             <Row
               title={<bdi>{result.name}</bdi>}
-              detail={t('home.resume.result')}
+              status={t('home.resume.result')}
               leading={<Icon name="apps" size={18} />}
               href={builderResultPath(workspace, data.last)}
             />
@@ -119,7 +114,7 @@ function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: Hom
             <Row
               key={item.id}
               title={<bdi>{conversationTitle(item)}</bdi>}
-              detail={t(item.pending_questions ? 'home.resume.waiting' : 'home.resume.running')}
+              status={t(item.pending_questions ? 'home.resume.waiting' : 'home.resume.running')}
               leading={<Icon name="conversations" size={18} />}
               href={routePath({ workspace, section: 'conversations', item: String(item.id) })}
             />
@@ -127,8 +122,8 @@ function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: Hom
         </Rows>
       )}
       {unavailable && (
-        <div className="ui-home-section-bar">
-          <p className="ui-home-help" role="status">
+        <div className="ui-home-retry">
+          <p className="ui-home-quiet" role="status">
             {t('home.resume.unavailable')}
           </p>
           <Button
@@ -144,7 +139,7 @@ function ResumeRows({ workspace, pins, onRetry }: { workspace: number; pins: Hom
           </Button>
         </div>
       )}
-      {data && !hasRows && !unavailable && <p className="ui-home-help">{t('home.resume.empty')}</p>}
+      {data && !hasRows && !unavailable && <p className="ui-home-quiet">{t('home.resume.empty')}</p>}
     </div>
   )
 }

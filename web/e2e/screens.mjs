@@ -197,6 +197,7 @@ const CAPTURE_APP = {
 export const PHASES = ['first-run', 'empty', 'member', 'member-pt', 'seeded', 'signed-out']
 
 const heading = (s, name) => s.page.getByRole('heading', { name, exact: true })
+const greeting = (s) => s.page.locator('.ui-home').getByRole('heading', { level: 1 }).first()
 const column = (s, name) => s.page.getByRole('heading', { name: new RegExp(`^${name} \\d+$`) })
 const text = (s, value, exact = false) => s.page.getByText(value, { exact })
 
@@ -440,13 +441,13 @@ export const SCREENS = [
     name: 'empty-home',
     phase: 'empty',
     show: (s) => s.go(s.path('home')),
-    ready: (s) => [heading(s, 'Home'), s.page.getByRole('button', { name: 'Add to Home', exact: true })],
+    ready: (s) => [greeting(s), s.page.getByRole('button', { name: 'Add to Home', exact: true })],
   },
   {
     name: 'member-first-home',
     phase: 'member',
     show: (s) => s.go(s.path('home')),
-    ready: (s) => [heading(s, 'Home'), text(s, 'Start with Files & Docs')],
+    ready: (s) => [greeting(s), text(s, 'Start with Files & Docs')],
   },
   {
     name: 'member-empty-conversations',
@@ -458,7 +459,7 @@ export const SCREENS = [
     name: 'member-first-home-pt',
     phase: 'member-pt',
     show: (s) => s.go(s.path('home')),
-    ready: (s) => [heading(s, 'Início'), text(s, 'Comece pela Arquivos e documentos')],
+    ready: (s) => [greeting(s), text(s, 'Comece pela Arquivos e documentos')],
   },
   {
     name: 'empty-apps-pt',
@@ -500,7 +501,7 @@ export const SCREENS = [
     name: 'home',
     phase: 'seeded',
     show: (s) => s.go(s.path('home')),
-    ready: (s) => [heading(s, 'Home'), text(s, `From ${s.ids.homeApp}`)],
+    ready: (s) => [greeting(s), text(s, `From ${s.ids.homeApp}`)],
   },
   {
     name: 'home-customise',
@@ -1697,7 +1698,7 @@ export const SCREENS = [
       await openDrawerFor(s, account)
       await account.click()
     },
-    ready: (s) => [heading(s, 'Home'), s.page.getByRole('menuitem', { name: 'Sign out' })],
+    ready: (s) => [greeting(s), s.page.getByRole('menuitem', { name: 'Sign out' })],
   },
   {
     name: 'desk-tip',
@@ -1778,7 +1779,7 @@ export const SCREENS = [
       await s.go(s.path('home'))
       await s.page.getByRole('button', { name: 'Open the menu' }).click()
     },
-    ready: (s) => [heading(s, 'Home'), sectionsLink(s, 'Boards')],
+    ready: (s) => [greeting(s), sectionsLink(s, 'Boards')],
   },
   {
     name: 'rail-drawer',
@@ -1788,7 +1789,7 @@ export const SCREENS = [
       await s.go(s.path('home'))
       await s.page.getByRole('button', { name: 'Open the menu' }).click()
     },
-    ready: (s) => [heading(s, 'Home'), sectionsLink(s, 'Boards')],
+    ready: (s) => [greeting(s), sectionsLink(s, 'Boards')],
   },
 ]
 

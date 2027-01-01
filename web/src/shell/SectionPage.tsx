@@ -4,6 +4,7 @@ import { WorkspaceAdmin } from '../apps/admin'
 import { BoardsPage } from '../boards/BoardsPage'
 import { BrowserPage } from '../browser/BrowserPage'
 import { ConversationsPage, type DeskConversationNavigation } from '../conversations/ConversationsPage'
+import { HomeDate, useGreeting } from '../home/greeting'
 import { useT } from '../i18n'
 import { KnowledgePage } from '../knowledge/KnowledgePage'
 import { NotificationsPage } from '../notifications/NotificationsPage'
@@ -38,11 +39,12 @@ function Section({ route, me, workspace, conversationNavigation }: SectionProps)
   switch (route.section) {
     case 'home':
       return (
-        <Suspense fallback={<Loading title={t('shell.sections.home')} />}>
+        <Suspense fallback={<HomeLoading name={me.user.name} />}>
           <HomePage
             key={`${me.user.id}:${route.workspace}`}
             workspace={route.workspace}
             user={me.user.id}
+            name={me.user.name}
             admin={workspace.role === 'admin'}
           />
         </Suspense>
@@ -93,6 +95,17 @@ function Section({ route, me, workspace, conversationNavigation }: SectionProps)
     case 'notifications':
       return <NotificationsPage workspace={route.workspace} />
   }
+}
+
+function HomeLoading({ name }: { name: string }) {
+  const t = useT()
+  return (
+    <PageFrame layout="collection" aria-busy="true">
+      <VisuallyHidden>{t('app.loading')}</VisuallyHidden>
+      <PageHeader title={useGreeting(name)} titleText={t('shell.sections.home')} help={<HomeDate />} />
+      <Skeleton shape="block" height="9rem" />
+    </PageFrame>
+  )
 }
 
 export function Loading({ title }: { title?: string }) {

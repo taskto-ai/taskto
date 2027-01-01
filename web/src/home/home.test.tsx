@@ -114,7 +114,7 @@ test.each([false, true])('a fresh member sees a usable first step with shortcuts
   })
   render(<Shell me={member} onLogout={() => {}} />)
   const welcome = await screen.findByText('Start with Files & Docs')
-  expect(welcome.closest('.ui-empty')?.querySelector('.ui-plane-landing')).toBeTruthy()
+  expect(welcome.closest('.ui-home-card')).toBeTruthy()
   expect(await screen.findByText(/Ask a workspace admin to connect one/)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Open Files & Docs' }).getAttribute('href')).toBe('/w/1/knowledge')
   expect(screen.queryByText('Workspace admin')).toBeNull()
@@ -163,7 +163,7 @@ test('a person pins an app and places a widget, and both show: the widget on Hom
     'GET /api/workspaces/1/spaces/2/apps/1/surface?widget=spend': { body: spendSurface },
   })
   render(<Shell me={me} onLogout={() => {}} />)
-  await screen.findByRole('heading', { name: 'Home', level: 1 })
+  await screen.findByRole('heading', { name: /^Good (morning|afternoon|evening), Ann$/, level: 1 })
   await screen.findByRole('button', { name: 'Add to Home' })
   const nav = screen.getByRole('navigation', { name: 'Sections' })
   expect(
@@ -441,7 +441,7 @@ test('while Home loads it shows the shape of widgets, and says it is loading', a
     'GET /api/workspaces/1/home/available': { body: { apps: [] } },
   })
   const { container } = render(<Shell me={me} onLogout={() => {}} />)
-  await screen.findByRole('heading', { name: 'Home', level: 1 })
+  await screen.findByRole('heading', { name: /^Good (morning|afternoon|evening), Ann$/, level: 1 })
   await waitFor(() => expect(answer).toBeDefined())
   expect(container.querySelector('[aria-busy="true"]')).toBeTruthy()
   expect(screen.getByText('Loading…')).toBeTruthy()
@@ -690,7 +690,7 @@ test('Customize Home shows an app’s icon beside its pin and in its list of wha
   expect(within(add).queryByText('EX')).toBeNull()
 })
 
-test('a Home with widgets has no paragraph above them', async () => {
+test('the only line above the message box is the date', async () => {
   fakeFetch({
     'GET /api/workspaces/1/home': { body: home({ widgets: [widgetItem()] }) },
     'GET /api/workspaces/1/home/available': { body: { apps: [] } },
@@ -699,7 +699,9 @@ test('a Home with widgets has no paragraph above them', async () => {
   render(<Shell me={me} onLogout={() => {}} />)
   await screen.findByRole('list', { name: 'Widgets' })
   expect(screen.getByRole('button', { name: 'Customize' })).toBeTruthy()
-  expect(document.querySelector('.ui-page-header-help')).toBeNull()
+  expect(document.querySelector('.ui-page-header-help')?.children).toHaveLength(1)
+  expect(document.querySelector('.ui-page-header-help > time')).toBeTruthy()
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   expect(screen.queryByText(/Your overview/)).toBeNull()
 })
 
@@ -769,7 +771,7 @@ test('a starter fills and focuses an editable draft without creating a conversat
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
 })
 
-test('only ready pins fill a Home without widgets, in order and on the pinned screens, with chats still private', async () => {
+test('only ready pins fill a Home without widgets, in order and on the pinned screens', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/models': { body: readyModels },
     'GET /api/workspaces/1/home': {
@@ -791,7 +793,8 @@ test('only ready pins fill a Home without widgets, in order and on the pinned sc
   ])
   expect(await screen.findByRole('heading', { name: 'Start with a task' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Add to Home' })).toBeNull()
-  expect(calls.some((c) => c.path.endsWith('/conversations/recent'))).toBe(false)
+  expect(calls.filter((c) => c.path.endsWith('/conversations/recent'))).toHaveLength(1)
+  expect(calls.some((c) => c.path.endsWith('/conversations'))).toBe(false)
 })
 
 test('a chosen recent list stays beside the pins and replaces the examples', async () => {
@@ -990,4 +993,36 @@ test('opening Updates and backups reads the update status once, and Refresh once
   await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/updates'))).toHaveLength(1))
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
   await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/updates'))).toHaveLength(2))
+})
+
+const chat = { id: 15, title: 'Week in review', updated_at: '2026-12-14T19:00:00Z' }
+
+test('a Home nobody has arranged offers the last chat and lists the recent ones, until something is placed', async () => {
+  let view = home()
+  fakeFetch({
+    'GET /api/workspaces/1/home': () => ({ body: view }),
+    'GET /api/workspaces/1/models': { body: readyModels },
+    'GET /api/workspaces/1/conversations/recent': { body: { conversations: [chat] } },
+  })
+  render(<Shell me={me} onLogout={() => {}} />)
+  const link = await screen.findByRole('link', { name: 'Continue “Week in review”' })
+  expect(link.getAttribute('href')).toBe('/w/1/conversations/15')
+  expect(await screen.findByRole('region', { name: 'Recent conversations' })).toBeTruthy()
+  expect(screen.queryByRole('region', { name: 'Try a starting point' })).toBeNull()
+  view = home({ built_ins: ['boards'] })
+  act(() => homeChanged())
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Recent conversations' })).toBeNull())
+  expect(screen.getByRole('link', { name: 'Continue “Week in review”' })).toBeTruthy()
+})
+
+test('recent chats that can’t be read leave Home standing, with no error for a list nobody asked for', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: home() },
+    'GET /api/workspaces/1/models': { body: readyModels },
+    'GET /api/workspaces/1/conversations/recent': { status: 500, body: { error: 'boom' } },
+  })
+  render(<Shell me={me} onLogout={() => {}} />)
+  expect(await screen.findByRole('region', { name: 'Try a starting point' })).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByRole('link', { name: /^Continue/ })).toBeNull()
 })

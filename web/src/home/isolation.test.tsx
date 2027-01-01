@@ -72,7 +72,7 @@ test('a widget that throws is replaced by a message; the other widgets, Home and
   const fine = await screen.findByRole('article', { name: 'Fine' })
   expect(await within(fine).findByText('drawn: Fine')).toBeTruthy()
   await waitFor(() => expect(screen.getAllByText('This widget couldn’t be shown.')).toHaveLength(2))
-  expect(screen.getByRole('heading', { name: 'Home', level: 1 })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: /^Good (morning|afternoon|evening), Ann$/, level: 1 })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Customize' })).toBeTruthy()
   expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(2)
   fireEvent.click(settingsLink())
@@ -100,7 +100,7 @@ test('a pin with a malformed label can’t take the menu down', async () => {
     },
   })
   render(<Shell me={me} onLogout={() => {}} />)
-  await screen.findByRole('heading', { name: 'Home', level: 1 })
+  await screen.findByRole('heading', { name: /^Good (morning|afternoon|evening), Ann$/, level: 1 })
   const nav = screen.getByRole('navigation', { name: 'Sections' })
   expect(within(nav).getAllByRole('link')).toHaveLength(8)
   expect(within(nav).queryByRole('region')).toBeNull()

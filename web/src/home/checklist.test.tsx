@@ -333,7 +333,9 @@ test('dismissing puts it away, moves the keyboard to the page, and Customize bri
   await screen.findByRole('region', { name: 'Set up your workspace' })
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss checklist' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull())
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Home', level: 1 }))
+  expect(document.activeElement).toBe(
+    screen.getByRole('heading', { name: /^Good (morning|afternoon|evening), Ann$/, level: 1 }),
+  )
 
   fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Show the setup checklist' }))
@@ -473,7 +475,9 @@ test('skipping the last step moves the keyboard to the page and says the list is
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull())
   const done = await screen.findByText('The setup checklist is complete.')
   expect(done.closest('[role="status"]')).toBeTruthy()
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Home', level: 1 }))
+  expect(document.activeElement).toBe(
+    screen.getByRole('heading', { name: /^Good (morning|afternoon|evening), Ann$/, level: 1 }),
+  )
 })
 
 test('a dismissal that fails leaves the checklist, and the keyboard, where they were', async () => {

@@ -10,6 +10,7 @@ import { UpdateAvailable } from '../shell/updateAvailable'
 import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Notice } from '../ui/Notice'
+import { HomeCard } from './HomeCard'
 import { pickHighlights } from './highlights'
 import { ReleaseText } from './ReleaseText'
 
@@ -80,23 +81,20 @@ export function ReleaseCard({
       )}
       {note && (
         <>
-          <Notice
-            title={title}
-            live={false}
-            action={
-              <div className="ui-checklist-actions">
-                <Button variant="ghost" onClick={() => setOpen(true)}>
-                  {t('home.release.read')}
-                </Button>
-                <Button loading={busy} onClick={() => void dismiss()}>
-                  {t('home.startDismiss')}
-                </Button>
-              </div>
-            }
-          >
-            {summary && <p dir="auto">{preview.length > 240 ? `${preview.slice(0, 240).join('')}…` : summary}</p>}
+          <HomeCard title={title} className="ui-home-card-wide">
+            {summary && (
+              <p className="ui-home-copy" dir="auto">
+                {preview.length > 240 ? `${preview.slice(0, 240).join('')}…` : summary}
+              </p>
+            )}
             {error && <Notice tone="danger">{error}</Notice>}
-          </Notice>
+            <div className="ui-checklist-actions">
+              <Button onClick={() => setOpen(true)}>{t('home.release.read')}</Button>
+              <Button variant="ghost" loading={busy} onClick={() => void dismiss()}>
+                {t('home.startDismiss')}
+              </Button>
+            </div>
+          </HomeCard>
           <Dialog title={title} open={open} onClose={() => setOpen(false)}>
             <ReleaseText note={note} locale={locale} />
           </Dialog>
