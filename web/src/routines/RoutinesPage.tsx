@@ -8,10 +8,10 @@ import { Badge } from '../ui/Badge'
 import { ButtonLink } from '../ui/Button'
 import { Details } from '../ui/Details'
 import { EmptyState } from '../ui/EmptyState'
-import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
+import { PaneHead, PaneLink } from '../ui/PaneHead'
 import { PaperPlane } from '../ui/PaperPlane'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
@@ -72,7 +72,7 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
     </ButtonLink>
   )
   const newLink = (
-    <ButtonLink href={link('new')} icon="plus" variant={showingList ? 'primary' : 'secondary'}>
+    <ButtonLink href={link('new')} icon="plus" variant="primary">
       {t('routines.new')}
     </ButtonLink>
   )
@@ -83,13 +83,19 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
           {showingList ? (
             <PageHeader title={t('routines.title')} titleRef={pageTitle} path={backLink} actions={newLink} />
           ) : (
-            <div className="ui-routines-list-head">
-              {backLink}
-              <Heading level={2} size="title" className="ui-routines-title">
-                {t('routines.title')}
-              </Heading>
-              {newLink}
-            </div>
+            <PaneHead
+              level={2}
+              title={t('routines.title')}
+              actions={
+                <ButtonLink size="sm" href={link('new')} aria-label={t('routines.new')}>
+                  {t('routines.newShort')}
+                </ButtonLink>
+              }
+            >
+              <PaneLink icon="back" href={back}>
+                {t('routines.backToConversations')}
+              </PaneLink>
+            </PaneHead>
           )}
           {list.error && <Retry message={list.error} onRetry={list.reload} />}
           {list.data === undefined && !list.error && (
@@ -106,7 +112,7 @@ export function RoutinesPage({ workspace, item }: { workspace: number; item: str
             </EmptyState>
           )}
           {list.data && list.data.length > 0 && (
-            <Rows label={t('routines.list')}>
+            <Rows label={t('routines.list')} pane={!showingList}>
               {list.data.map((r) => (
                 <Row
                   key={r.id}

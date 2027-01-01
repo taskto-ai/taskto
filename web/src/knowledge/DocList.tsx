@@ -234,12 +234,12 @@ function Level({
         const key = `folder:${sub.path}`
         return (
           <li key={key}>
-            <div className="kb-tree-row" {...actions.drop(sub.path)}>
+            <div className="ui-pane-row kb-tree-row" {...actions.drop(sub.path)}>
               <Tooltip content={cut.has(key) ? sub.path : null} describes={false}>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="kb-tree-item"
+                  className="ui-pane-row-open kb-tree-item"
                   onContextMenu={showActions}
                   style={indent}
                   aria-expanded={isOpen}
@@ -247,7 +247,7 @@ function Level({
                 >
                   <Icon name={isOpen ? 'chevron-down' : 'chevron-end'} size={16} />
                   <Icon name="folder" size={16} />
-                  <span className="kb-tree-name" data-name-of={key}>
+                  <span className="ui-pane-row-name kb-tree-name" data-name-of={key}>
                     {sub.name}
                   </span>
                   {marks && <PrivateLock state={marks.state(sub.path)} shared={marks.shared} />}
@@ -300,7 +300,7 @@ function Level({
         const key = `doc:${d.path}`
         return (
           <li key={key}>
-            <div className="kb-tree-row">
+            <div className="ui-pane-row kb-tree-row">
               <Tooltip
                 content={
                   d.versioned === false ? (
@@ -322,7 +322,7 @@ function Level({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="kb-tree-item"
+                  className="ui-pane-row-open kb-tree-item"
                   onContextMenu={showActions}
                   style={indent}
                   data-path={d.path}
@@ -331,7 +331,7 @@ function Level({
                 >
                   <span className="kb-tree-spacer" />
                   <Icon name={docIcon(d.path)} size={16} />
-                  <span className="kb-tree-name" data-name-of={key}>
+                  <span className="ui-pane-row-name kb-tree-name" data-name-of={key}>
                     {docName(d.path)}
                   </span>
                   {marks && <PrivateLock state={marks.state(d.path)} shared={marks.shared} />}

@@ -16,7 +16,7 @@
       "saveFailed": "Não foi possível salvar a alteração. Verifique o armazenamento do navegador ou remova algumas fixações ou marcações de leitura.",
       "unchecked": "Status não verificado",
       "unknown": "Verificando status",
-      "select": "Selecionar",
+      "selectMany": "Selecionar conversas",
       "choose": "Selecionar {name}",
       "selected": "Seleção ({count})",
       "read": "Marcar como lida",

@@ -116,6 +116,7 @@ below assume a 16px root. Dense sections, lists and fields keep their own fixed 
 | `--type-page-section` | Bricolage Grotesque | 18–22 / 1.25 | 690 | `Heading` at section size inside a `Page` |
 | `--type-display` | Bricolage Grotesque | 24 / 30 | 750 | standalone display headings |
 | `--type-title` | Bricolage Grotesque | 20 / 26 | 700 | a dialog's or a panel's title |
+| `--type-pane` | Bricolage Grotesque | 16 / 24 | 700 | the title of a list beside what it opens (`PaneHead`) |
 | `--type-section` | Inter | 16 / 24 | 600 | compact sections and table captions |
 | `--type-reading` | Inter | 16 / 26 | 400 | documents, messages |
 | `--type-ui`, `--type-ui-strong` | Inter | 14 / 20 | 400, 600 | the interface: labels, controls, lists |
@@ -140,7 +141,7 @@ The old name each replaces is in brackets.
 | `surface` (`--tt-surface`) | white | `#1b1b19` | cards, inputs, menus |
 | `surface-own` | sage | `#262624` | the person's own message |
 | `paper`, `paper-ink`, `media` | white, near-black, black | the same | a QR code or a signature (dark ink on light paper, to be read); the ground behind a camera's picture |
-| `hover`, `selected` | ink at 5% / 8% | cream at 7% / 12% | tints laid over a ground |
+| `hover`, `selected` | ink at 5% / 8% | cream at 7% / 12% | tints laid over a ground: under the pointer, and a control that is pressed (the current row of a list is `accent-soft`) |
 | `scrim`, `shadow` | ink at 42% / 35% | black at 60% / 80% | under a dialog; the colour of the shadows |
 | `text` / `text-soft` / `text-muted` | ink `#132f21` / `#354b3e` / `#53645a` | cream / `#d6d3cc` / `#aba89f` | the three levels of text |
 | `border` (`--tt-line`) | `#dcdfd2` | cream at 14% | hairlines between things |
@@ -148,7 +149,7 @@ The old name each replaces is in brackets.
 | `rule` | ink | cream at 24% | a rule that sets the page apart |
 | `accent`, `accent-hover`, `on-accent` | leaf `#145736`, `#0f452a`, white | `#4cefa8`, `#6bf5b8`, `#111110` | the primary button: leaf with white on it (dark: mint with night on it) |
 | `accent-edge` | leaf `#145736` | `#1fc98a` | primary button edge and selection marks |
-| `accent-soft` | soft leaf `#d8e9ce` | mint at 14% | the current item of the side navigation, the rail, the drawer and the settings menu (a tab keeps its ink underline) |
+| `accent-soft` | soft leaf `#d8e9ce` | mint at 14% | the current item of the side navigation, the rail, the drawer, the settings menu, a list and a tree (a tab keeps its ink underline) |
 | `focus` | leaf `#145736` | mint | the focus ring (2.5px, offset 2px) and any thin line meaning "current" |
 | `link` | leaf `#145736` | mint | links |
 | `node`, `node-edge` | mint, `#1fc98a` | the same | the agent's dot and its ring |
@@ -367,7 +368,7 @@ menu's items in `Menu.tsx`, `useConfirm` in `ConfirmDialog.tsx`), its stylesheet
   `Textarea`, `Select` and `FileDrop` (with `useFileDrop`), `Checkbox`, `Switch`, `SegmentedControl`, `Badge`, `Label` (and
   `labelHue`, the hue a label's name picks), `Avatar`, `AgentDot`, `Skeleton`, `Spinner` and
   `VisuallyHidden`.
-- Structure: `Page`, `PageHeader`, `Heading`, `GroupLabel`, `Details`, `Toolbar`, `Panel`, `Rows` and
+- Structure: `Page`, `PageHeader`, `PaneHead` (with `PaneLink` and `PaneMore`), `Heading`, `GroupLabel`, `Details`, `Toolbar`, `Panel`, `Rows` and
   `Row`, `Table`, `ScrollRegion`, `CodeBlock`, `Tabs`, `EmptyState` and `Notice`.
 - Overlays: `Menu`, `MenuButton` and `MoreMenu`, `Dialog`, `ConfirmDialog` with `useConfirm()`,
   `Drawer`, and `toast()` with its `Toaster`. `PinnedToast` is a toast that stays until its owner
@@ -557,8 +558,8 @@ and composer have their own scroll arrangements.
 - **One header.** Use `PageHeader` for the page’s single `h1`. The path comes first.
   The title and its actions share a line, with the action group centred vertically against
   the title. The group wraps together below the title when space runs out. Help follows
-  the actions in reading and keyboard order. A list beside a detail view gets the smaller
-  `title` role and an `h2`. When the list becomes the page, give it the page heading.
+  the actions in reading and keyboard order. A list beside a detail view has a
+  `PaneHead` ([list panes](#list-panes)). When the list becomes the page, give it the page heading.
 - **Compare siblings at the same pane width.** Align the heading, navigation and body at
   the same inline start. A shorter form inside a collection keeps that start. Compare
   empty, populated, loading and failed states with the same gutters. Check both directions
@@ -640,6 +641,34 @@ and composer have their own scroll arrangements.
   last one out from under it; the open card's tile, and a tile that takes the keyboard, are scrolled
   beside it. Up to 1,024px the drawer takes the screen.
 
+### List panes
+
+Conversations, Files & Docs and Routines each keep a list beside what it opens. The three are one
+design, so moving between them changes the content and nothing else.
+
+- **The header is `PaneHead`, in this order.** One row: the title (`--type-pane`), search, the main
+  action ("New", with its full name for a screen reader where the word alone is not enough), a "…"
+  menu with what is used less, and the control that hides the list, always last. Then the filter.
+  Then the ways to another place, each a `PaneLink`: Routines under the chats, My files and the
+  connected sources under the files, and the way back. In Conversations, **Select conversations** and
+  **Trash** are in the menu. Routines is not: a feature people have to find stays in view. A title
+  too long for its row wraps beside the actions; in a pane too narrow for both, the actions take the
+  row below as one group. Where the list is the whole page the title takes the page's size, until the
+  header is narrower than 352px.
+- **One edge.** The title, the filter, the section labels and the rows' text start 16px from the
+  pane's edge, and the "…" of the header and of every row end on one line. A row's ground reaches 8px
+  further on both sides. In a tree the arrow or the icon of the first level is on that edge. A mark
+  (unread, running) follows the title, so it never moves the text.
+- **One row.** `<Rows pane>` for a title with a line of detail, `ui-pane-row` for a single line (the
+  tree, a `PaneLink`); both are in `Rows.css`. They have a medium radius, 8px of padding, the `ui` type
+  (`ui-strong` on the current row) and no rule between them: the space is the division. A title is one
+  line, cut with an ellipsis.
+- **Green is for the main action and the selected row.** Everything else in a pane is neutral: the
+  unread dot, the running plane, links in a row. A badge that asks for something keeps its tone.
+- **One width.** 320px, less when the page is narrow. The chats' pane can be dragged wider or narrower.
+
+`web/e2e/app/list-panes.e2e.mjs` measures the three in both languages and the touch targets on a phone.
+
 ## Home
 
 Home (`web/src/home/`) is a greeting, the message box and a grid of cards, in that order.
@@ -706,7 +735,8 @@ a rule with no test is kept by review. The words (names, wording, tone, the two 
 
 The ink line and the hard lift, both in `rule`, mark the message box, the place where the person
 talks to the agent, and nothing else is drawn that way. The current item is soft leaf
-(`accent-soft`): the sidebar's current page, the rail's, the drawer's and the settings menu's, with a
+(`accent-soft`): the sidebar's current page, the rail's, the drawer's, the settings menu's and the
+current row of a list or a tree, with a
 destination that holds several pages marked while one of its pages is open; a tab keeps its ink
 underline. Everything else is a plain surface with a hairline.
 

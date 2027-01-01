@@ -47,6 +47,7 @@
     "backToConversations": "Conversas",
     "list": "Suas rotinas",
     "new": "Nova rotina",
+    "newShort": "Nova",
     "newTitle": "Nova rotina",
     "none": "Nenhuma rotina ainda",
     "noneHelp": "Uma rotina envia uma mensagem ao agente em uma programação, por exemplo, todos os dias às 8h. Cada execução abre uma conversa própria que você pode ler depois.",

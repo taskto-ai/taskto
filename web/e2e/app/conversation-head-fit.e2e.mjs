@@ -48,15 +48,15 @@ for (const locale of ['en', 'pt-BR']) {
           route.fulfill({ json: { conversations: [conversation] } }),
         )
         await page.goto('/w/1/conversations')
-        const title = page.locator('.ui-chat-list-title')
+        const title = page.locator('.ui-chat-list .ui-pane-title')
         await title.waitFor()
-        assert.deepEqual(await clipped(page, '.ui-chat-list-title'), [])
-        const label = page.locator('.ui-chat-list-bar').getByRole('button', { name: /^(New|Nova)$/ })
+        assert.deepEqual(await clipped(page, '.ui-chat-list .ui-pane-title'), [])
+        const label = page.locator('.ui-chat-list .ui-pane-bar').getByRole('button', { name: /^(New|Nova)$/ })
         await label.waitFor()
         assert.ok(['New', 'Nova'].includes((await label.innerText()).trim()))
-        const bar = await page.locator('.ui-chat-list-bar').boundingBox()
+        const bar = await page.locator('.ui-chat-list .ui-pane-bar').boundingBox()
         for (const box of await page
-          .locator('.ui-chat-list-bar > *')
+          .locator('.ui-chat-list .ui-pane-actions > *')
           .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().right))) {
           assert.ok(box <= bar.x + bar.width + 0.5)
         }

@@ -13,7 +13,18 @@ type Theme = 'system' | 'light' | 'dark'
 type Brand = (typeof BRANDS)[number]
 type Dir = 'ltr' | 'rtl'
 
-const TYPE_ROLES = ['page', 'page-section', 'display', 'title', 'section', 'ui', 'small', 'caption', 'code'] as const
+const TYPE_ROLES = [
+  'page',
+  'page-section',
+  'display',
+  'title',
+  'pane',
+  'section',
+  'ui',
+  'small',
+  'caption',
+  'code',
+] as const
 
 function useHtml(theme: Theme, brand: Brand, dir: Dir) {
   useEffect(() => {

@@ -4,6 +4,7 @@ import { builderPath } from '../apps/route'
 import { usePoll } from '../boards/poll'
 import { onChatPreferencesSaved } from '../chatPreferences'
 import { useT } from '../i18n'
+import { focusLost } from '../knowledge/focus'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
 import { PlaceContext, routePath, useNavigate, useOpenInTab, usePlaceTitle } from '../router'
@@ -12,11 +13,13 @@ import { onSessionChange, SessionEnded, sameLogin, sameSession, sessionUser, ste
 import { Button, ButtonLink } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
-import { Heading } from '../ui/Heading'
+import { GroupLabel } from '../ui/GroupLabel'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
+import { MenuItem } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Page } from '../ui/Page'
+import { PaneHead, PaneLink, PaneMore } from '../ui/PaneHead'
 import { PaperPlane } from '../ui/PaperPlane'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Skeleton } from '../ui/Skeleton'
@@ -140,7 +143,9 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   const paneKey = `${workspace}:${place?.pane ?? 'whole'}`
   const [scope, setScope] = useState(() => readScope(workspace))
   const { archived, shared } = scope
+  const [selection, setSelection] = useState<ReadonlySet<number> | null>(null)
   const chooseScope = (next: Scope) => {
+    setSelection(null)
     setScope(next)
     writeScope(workspace, next)
   }
@@ -272,6 +277,14 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
     pane.setCollapsed(collapsed)
   }
 
+  const selecting = selection !== null
+  const wasSelecting = useRef(false)
+  useEffect(() => {
+    if (wasSelecting.current && !selecting && focusLost())
+      layout.current?.querySelector<HTMLElement>('.ui-pane-actions [aria-haspopup="menu"]')?.focus()
+    wasSelecting.current = selecting
+  }, [selecting])
+
   const create = async () => {
     if (creatingRef.current) return
     creatingRef.current = true
@@ -357,70 +370,72 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
             })
           }
         >
-          <div className="ui-chat-list-head">
-            <div className="ui-chat-list-bar">
-              <Heading level={1} size="title" className="ui-chat-list-title">
-                {t('shell.sections.conversations')}
-              </Heading>
-              <IconButton
-                icon="search"
-                label={t(shared ? 'conversations.find.sharedTitle' : 'conversations.find.title')}
-                aria-keyshortcuts="Alt+Shift+F"
-                onClick={() => setSearching(true)}
-              />
-              <Button
-                aria-keyshortcuts="Alt+Shift+N"
-                variant={openId ? 'secondary' : 'primary'}
-                icon="plus"
-                onClick={create}
-                loading={creating}
-              >
-                {t('conversations.new')}
-              </Button>
-              <IconButton icon="trash" label={t('conversations.trash')} onClick={() => showTrash()} />
-              {!pane.compact && (
+          <PaneHead
+            title={t('shell.sections.conversations')}
+            actions={
+              <>
                 <IconButton
-                  ref={collapse}
-                  icon="chevron-start"
-                  label={t('conversations.pane.collapseShort')}
-                  aria-expanded
-                  onClick={() => toggle(true)}
+                  size="sm"
+                  icon="search"
+                  label={t(shared ? 'conversations.find.sharedTitle' : 'conversations.find.title')}
+                  aria-keyshortcuts="Alt+Shift+F"
+                  onClick={() => setSearching(true)}
                 />
-              )}
-            </div>
-            <div className="ui-chat-list-views">
-              <SegmentedControl
-                className="ui-chat-switch"
-                size="sm"
-                label={t('conversations.list.label')}
-                value={scopeChoice(scope)}
-                onChange={(choice) => chooseScope(SCOPES[choice])}
-                options={[
-                  { value: 'mine', label: t('conversations.list.mine') },
-                  {
-                    value: 'shared',
-                    label: t('conversations.list.shared'),
-                    accessibleName: t('conversations.sharedWithMe'),
-                  },
-                  { value: 'archived', label: t('conversations.archived') },
-                ]}
-              />
-              <ButtonLink
-                variant="ghost"
-                className="ui-chat-routines"
-                size="sm"
-                icon="clock"
-                href={routePath({ workspace, section: 'conversations', item: routinesItem() })}
-              >
-                {t('routines.title')}
-              </ButtonLink>
-            </div>
-          </div>
+                <Button
+                  size="sm"
+                  aria-keyshortcuts="Alt+Shift+N"
+                  variant={openId ? 'secondary' : 'primary'}
+                  onClick={create}
+                  loading={creating}
+                >
+                  {t('conversations.new')}
+                </Button>
+                <PaneMore label={t('conversations.moreNamed', { name: t('shell.sections.conversations') })}>
+                  {!archived && !shared && !!rows?.length && (
+                    <MenuItem icon="check" onSelect={() => setSelection(new Set())}>
+                      {t('conversations.list.selectMany')}
+                    </MenuItem>
+                  )}
+                  <MenuItem icon="trash" onSelect={() => showTrash()}>
+                    {t('conversations.trash')}
+                  </MenuItem>
+                </PaneMore>
+                {!pane.compact && (
+                  <IconButton
+                    ref={collapse}
+                    size="sm"
+                    icon="chevron-start"
+                    label={t('conversations.pane.collapseShort')}
+                    aria-expanded
+                    onClick={() => toggle(true)}
+                  />
+                )}
+              </>
+            }
+          >
+            <SegmentedControl
+              className="ui-chat-switch"
+              size="sm"
+              label={t('conversations.list.label')}
+              value={scopeChoice(scope)}
+              onChange={(choice) => chooseScope(SCOPES[choice])}
+              options={[
+                { value: 'mine', label: t('conversations.list.mine') },
+                {
+                  value: 'shared',
+                  label: t('conversations.list.shared'),
+                  accessibleName: t('conversations.sharedWithMe'),
+                },
+                { value: 'archived', label: t('conversations.archived') },
+              ]}
+            />
+            <PaneLink icon="clock" href={routePath({ workspace, section: 'conversations', item: routinesItem() })}>
+              {t('routines.title')}
+            </PaneLink>
+          </PaneHead>
           {(shared || archived) && (
             <div className="ui-chat-list-scope">
-              <Heading level={2} size="title">
-                {title}
-              </Heading>
+              <GroupLabel as="h2">{title}</GroupLabel>
               {shared && (
                 <Button
                   variant="secondary"
@@ -464,6 +479,8 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
               link={link}
               openConversation={openConversation}
               trash={showTrash}
+              selection={selection}
+              setSelection={setSelection}
               rename={(c) => {
                 setDraft(c.title)
                 setRenameError(null)

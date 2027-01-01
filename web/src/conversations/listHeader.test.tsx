@@ -68,13 +68,18 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('the header is the title with New, then one group that picks the list', async () => {
+test('the header is one row with the title, search, New, the menu and Hide list, then the filter and Routines', async () => {
   fakeFetch(LISTS)
   const { container } = render(<Page />)
   await screen.findByText('Own one')
-  const head = container.querySelector('.ui-chat-list-head') as HTMLElement
-  expect(head.children).toHaveLength(2)
+  const head = container.querySelector('.ui-pane-head') as HTMLElement
+  expect(head.children).toHaveLength(3)
   const bar = head.children[0] as HTMLElement
+  expect(
+    within(bar)
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label') ?? b.textContent),
+  ).toEqual(['Search my conversations', 'New', 'More actions for Conversations', 'Hide list'])
   expect(within(bar).getByRole('heading', { level: 1, name: 'Conversations' })).toBeTruthy()
   expect(within(bar).getByRole('button', { name: 'New' }).className).toContain('ui-button-primary')
   const group = within(head).getByRole('radiogroup', { name: 'Which conversations' })
@@ -164,20 +169,52 @@ test('the list offers Hide list directly while Routines has its own link', async
   expect(screen.queryByRole('menuitem', { name: 'Routines' })).toBeNull()
 })
 
-test('Routines is a link beside the switch, in the tab order, and opens its page', async () => {
+test('Routines is a row of its own under the filter, in the tab order, and opens its page', async () => {
   fakeFetch({ ...LISTS, 'GET /api/workspaces/1/routines': { body: { routines: [] } } })
   const { container } = render(<Page />)
   await screen.findByText('Own one')
-  const views = container.querySelector('.ui-chat-list-views') as HTMLElement
-  const group = within(views).getByRole('radiogroup', { name: 'Which conversations' })
-  const link = within(views).getByRole('link', { name: 'Routines' }) as HTMLAnchorElement
-  expect(group.parentElement).toBe(link.parentElement)
+  const head = container.querySelector('.ui-pane-head') as HTMLElement
+  const group = within(head).getByRole('radiogroup', { name: 'Which conversations' })
+  const link = within(head).getByRole('link', { name: 'Routines' }) as HTMLAnchorElement
+  expect(group.nextElementSibling?.contains(link)).toBe(true)
   expect(link.getAttribute('href')).toBe('/w/1/conversations/routines')
   expect(link.tabIndex).toBe(0)
   link.focus()
   expect(document.activeElement).toBe(link)
   fireEvent.click(link)
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/routines'))
+})
+
+test('the menu always has Trash, and offers to select only where there are conversations of your own', async () => {
+  fakeFetch(LISTS)
+  render(<Page />)
+  await screen.findByText('Own one')
+  const items = async () => {
+    fireEvent.click(list().getByRole('button', { name: 'More actions for Conversations' }))
+    const found = (await screen.findAllByRole('menuitem')).map((i) => i.textContent)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    return found
+  }
+  expect(await items()).toEqual(['Select conversations', 'Trash'])
+  fireEvent.click(choice('Archived'))
+  await screen.findByText('Old one')
+  expect(await items()).toEqual(['Trash'])
+})
+
+test('choosing to select moves the focus to the selection bar, and Cancel gives it back to the menu', async () => {
+  fakeFetch(LISTS)
+  render(<Page />)
+  await screen.findByText('Own one')
+  const menu = () => list().getByRole('button', { name: 'More actions for Conversations' })
+  fireEvent.click(menu())
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Select conversations' }))
+  const cancel = list().getByRole('button', { name: 'Cancel' })
+  await waitFor(() => expect(document.activeElement).toBe(cancel))
+  fireEvent.click(list().getByRole('checkbox', { name: 'Select Own one' }))
+  expect(list().getByText('1 selected')).toBeTruthy()
+  fireEvent.click(cancel)
+  expect(list().queryByRole('checkbox')).toBeNull()
+  await waitFor(() => expect(document.activeElement).toBe(menu()))
 })
 
 test('moving an owned conversation to Trash requires confirmation and restore uses its own route', async () => {
@@ -212,7 +249,8 @@ test('moving an owned conversation to Trash requires confirmation and restore us
   await confirm()
   fireEvent.click(screen.getByRole('button', { name: 'Move to Trash' }))
   await waitFor(() => expect(list().queryByText('Notes')).toBeNull())
-  fireEvent.click(screen.getByRole('button', { name: 'Trash' }))
+  fireEvent.click(screen.getByRole('button', { name: 'More actions for Conversations' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Trash' }))
   await screen.findByText(/Restore before/)
   fireEvent.click(screen.getByRole('button', { name: 'Restore Notes' }))
   await waitFor(() => expect(list().getByText('Notes')).toBeTruthy())
