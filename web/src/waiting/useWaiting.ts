@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ApiError, api, forLogin } from '../api'
 import { INBOX_CHANGED } from '../notifications/api'
 import { sameLogin } from '../session'
-import { type WaitingList, waitingPath } from './api'
+import { knownKinds, type WaitingList, waitingPath } from './api'
 
 const POLL_MS = 30_000
 const WAITING_CHANGED = 'taskto:waiting-changed'
@@ -56,7 +56,7 @@ export function useWaiting(workspace: number | undefined, session?: string): Wai
       const mine = () => request === latest && current()
       api<WaitingList>(waitingPath(workspace), { headers: forLogin(session) }).then(
         (list) => {
-          if (mine()) settle(() => ({ list, failed: false }))
+          if (mine()) settle(() => ({ list: knownKinds(list), failed: false }))
         },
         (e) => {
           if (mine()) settle((s) => (refused(e) ? { list: null, failed: false } : { list: s.list, failed: true }))

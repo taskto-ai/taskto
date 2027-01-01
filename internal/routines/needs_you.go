@@ -2,7 +2,10 @@ package routines
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/suspension"
 	"taskto.ai/taskto/internal/waiting"
 )
@@ -43,6 +46,63 @@ func (s *Service) waitingAcceptances(ctx context.Context, workspace, user int64)
 		}
 		out.Items = append(out.Items, waiting.Item{ID: waiting.ItemID(waiting.KindRoutineAcceptance, r.ID), Kind: waiting.KindRoutineAcceptance,
 			Title: r.Title, Count: 1, Since: waiting.Milliseconds(since), Target: waiting.Routine(r.ID)})
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) ContinueSource() waiting.Source {
+	return waiting.Source{Kind: waiting.KindRoutineContinue, Read: s.waitingContinuations}
+}
+
+func (s *Service) waitingContinuations(ctx context.Context, workspace, user int64) (waiting.List, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return waiting.List{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if suspended, err := suspension.Is(ctx, tx, workspace); err != nil || suspended {
+		return waiting.List{}, err
+	}
+	runs, err := endedRuns(ctx, tx, workspace, user)
+	if err != nil {
+		return waiting.List{}, err
+	}
+	var out waiting.List
+	for _, run := range runs {
+		r, err := s.ownedRoutine(ctx, tx, workspace, user, run.Routine)
+		if err != nil {
+			return waiting.List{}, err
+		}
+		_, err = s.mayContinue(ctx, tx, user, r, run)
+		var refused *apierr.Error
+		if errors.As(err, &refused) {
+			continue
+		}
+		if err != nil {
+			return waiting.List{}, err
+		}
+		until := r.offerEnd(run.FinishedAt.Time)
+		out.Items = append(out.Items, waiting.Item{ID: waiting.ItemID(waiting.KindRoutineContinue, r.ID), Kind: waiting.KindRoutineContinue,
+			Title: r.Title, Count: 1, Since: &run.FinishedAt.Time, Until: &until, Target: waiting.Routine(r.ID)})
+	}
+	return out, nil
+}
+
+func endedRuns(ctx context.Context, tx *sql.Tx, workspace, user int64) ([]runRow, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+runColumns+` FROM routines JOIN routine_runs rr ON rr.id = (SELECT max(id) FROM routine_runs WHERE routine_id = routines.id)
+		WHERE `+mine+` AND rr.state = 'failed' AND rr.error_code IN (?, ?) ORDER BY routines.id`,
+		workspace, user, string(apierr.CodeRoutineApprovalExpired), string(apierr.CodeRoutineEffectsUnknown))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []runRow
+	for rows.Next() {
+		run, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, run)
 	}
 	return out, rows.Err()
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/memory"
 	"taskto.ai/taskto/internal/waiting"
 )
 
@@ -18,12 +19,35 @@ type QuestionChats func(ctx context.Context, user int64) ([]int64, error)
 
 type askingChat struct {
 	id, agent, shown int64
-	title, computer  string
+	title, created   string
+	computer         string
+	routine          string
+	waitUntil        *time.Time
+}
+
+func (c askingChat) kind() string {
+	if c.routine != "" {
+		return waiting.KindRoutinePermission
+	}
+	return waiting.KindPermission
+}
+
+func (c askingChat) name() (title, created string) {
+	if c.routine != "" {
+		return c.routine, ""
+	}
+	return c.title, c.created
 }
 
 func (c askingChat) unread() waiting.Unread {
 	target := waiting.Chat(c.shown)
-	return waiting.Unread{Kind: waiting.KindPermission, Title: c.title, Computer: c.computer, Target: &target}
+	title, created := c.name()
+	return waiting.Unread{Kind: c.kind(), Title: title, CreatedAt: created, Computer: c.computer, Target: &target}
+}
+
+func (c askingChat) item() waiting.Item {
+	title, created := c.name()
+	return waiting.Item{ID: waiting.ItemID(c.kind(), c.shown), Kind: c.kind(), Title: title, CreatedAt: created, Target: waiting.Chat(c.shown)}
 }
 
 func (s *Service) WaitingSources(asking QuestionChats) []waiting.Source {
@@ -34,6 +58,7 @@ func (s *Service) WaitingSources(asking QuestionChats) []waiting.Source {
 		{Kind: waiting.KindBrowser, Read: s.waitingBrowsers},
 		{Kind: waiting.KindChildQuestion, Read: s.waitingChildQuestions},
 		{Kind: waiting.KindSuggestion, Read: s.waitingSuggestions},
+		memory.New(s.db).WaitingSource(),
 	}
 }
 
@@ -42,11 +67,14 @@ func (s *Service) askingChats(ctx context.Context, workspace, user int64, ids []
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.agent_id, coalesce(shown.id, c.id), coalesce(shown.title, c.title),
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.agent_id, coalesce(shown.id, c.id), coalesce(shown.title, c.title), coalesce(shown.created_at, c.created_at),
+			CASE WHEN run.id IS NULL THEN '' ELSE job.title END, coalesce(run.wait_until, ''),
 			coalesce((SELECT n.name FROM node_turns t JOIN nodes n ON n.id = t.node_id AND n.user_id = t.user_id
 				WHERE t.conversation_id = c.id AND t.user_id = ?1 AND t.ended_at IS NULL ORDER BY t.started_at DESC LIMIT 1), '')
 		`+reachFrom+`
-		LEFT JOIN (SELECT c.id AS child, p.id AS id, p.title AS title `+managedChild+` AND `+codingRoundRuns+` AND b.owner_id = ?1) shown ON shown.child = c.id
+		LEFT JOIN (SELECT c.id AS child, p.id AS id, p.title AS title, p.created_at AS created_at `+managedChild+` AND `+codingRoundRuns+` AND b.owner_id = ?1) shown ON shown.child = c.id
+		LEFT JOIN routines job ON job.id = c.origin_routine_id AND job.owner_id = ?1 AND job.workspace_id = ?2
+		LEFT JOIN routine_runs run ON run.routine_id = job.id AND run.conversation_id = c.id AND run.state = 'running'
 		WHERE `+ownActiveChat+` AND c.id IN (SELECT value FROM json_each(?3)) ORDER BY c.id`, user, workspace, string(list))
 	if err != nil {
 		return nil, err
@@ -55,8 +83,16 @@ func (s *Service) askingChats(ctx context.Context, workspace, user int64, ids []
 	var out []askingChat
 	for rows.Next() {
 		var c askingChat
-		if err := rows.Scan(&c.id, &c.agent, &c.shown, &c.title, &c.computer); err != nil {
+		var until string
+		if err := rows.Scan(&c.id, &c.agent, &c.shown, &c.title, &c.created, &c.routine, &until, &c.computer); err != nil {
 			return nil, err
+		}
+		if until != "" {
+			at, err := time.Parse(time.RFC3339, until)
+			if err != nil {
+				return nil, err
+			}
+			c.waitUntil = &at
 		}
 		out = append(out, c)
 	}
@@ -144,13 +180,12 @@ func (s *Service) waitingPermissions(ctx context.Context, workspace, user int64,
 			if !known {
 				i = len(out.Items)
 				at[c.shown] = i
-				out.Items = append(out.Items, waiting.Item{ID: waiting.ItemID(waiting.KindPermission, c.shown), Kind: waiting.KindPermission,
-					Title: c.title, Target: waiting.Chat(c.shown)})
+				out.Items = append(out.Items, c.item())
 			}
 			since := plausibleAskedAt(q.AskedAt, now)
 			item := &out.Items[i]
 			item.Count++
-			item.Since, item.Until = earlier(item.Since, &since), earlier(item.Until, q.ExpiresAt)
+			item.Since, item.Until = earlier(item.Since, &since), earlier(earlier(item.Until, q.ExpiresAt), c.waitUntil)
 		}
 	}
 	return out, nil
@@ -158,12 +193,12 @@ func (s *Service) waitingPermissions(ctx context.Context, workspace, user int64,
 
 type browserWait struct {
 	chat, agent, run, since int64
-	title                   string
+	title, created          string
 	wroteSince              bool
 }
 
 func (s *Service) browserWaits(ctx context.Context, workspace, user int64) ([]browserWait, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.agent_id, c.title, b.run_id, b.waiting_since,
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.agent_id, c.title, c.created_at, b.run_id, b.waiting_since,
 			EXISTS (SELECT 1 FROM conversation_run_state r WHERE r.conversation_id = c.id AND r.watched = 1 AND r.marked_at >= b.waiting_since)
 		`+reachFrom+` JOIN conversation_browser_waits b ON b.conversation_id = c.id
 		WHERE `+ownActiveChat+` ORDER BY c.id, b.run_id`, user, workspace)
@@ -174,7 +209,7 @@ func (s *Service) browserWaits(ctx context.Context, workspace, user int64) ([]br
 	var out []browserWait
 	for rows.Next() {
 		var b browserWait
-		if err := rows.Scan(&b.chat, &b.agent, &b.title, &b.run, &b.since, &b.wroteSince); err != nil {
+		if err := rows.Scan(&b.chat, &b.agent, &b.title, &b.created, &b.run, &b.since, &b.wroteSince); err != nil {
 			return nil, err
 		}
 		out = append(out, b)
@@ -221,10 +256,10 @@ func (s *Service) waitingBrowsers(ctx context.Context, workspace, user int64) (w
 		case over[p] || listed[b.chat]:
 			continue
 		case unknown[p]:
-			out.Unread = append(out.Unread, waiting.Unread{Kind: waiting.KindBrowser, Title: b.title, Target: &target})
+			out.Unread = append(out.Unread, waiting.Unread{Kind: waiting.KindBrowser, Title: b.title, CreatedAt: b.created, Target: &target})
 		default:
 			out.Items = append(out.Items, waiting.Item{ID: waiting.ItemID(waiting.KindBrowser, b.chat), Kind: waiting.KindBrowser,
-				Title: b.title, Count: 1, Since: waiting.Milliseconds(b.since), Target: target})
+				Title: b.title, CreatedAt: b.created, Count: 1, Since: waiting.Milliseconds(b.since), Target: target})
 		}
 		listed[b.chat] = true
 	}
@@ -241,7 +276,7 @@ func (s *Service) countedInChats(ctx context.Context, kind, query string, user, 
 	for rows.Next() {
 		var id, since int64
 		item := waiting.Item{Kind: kind}
-		if err := rows.Scan(&id, &item.Title, &item.Count, &since); err != nil {
+		if err := rows.Scan(&id, &item.Title, &item.CreatedAt, &item.Count, &since); err != nil {
 			return waiting.List{}, err
 		}
 		item.ID, item.Target, item.Since = waiting.ItemID(kind, id), waiting.Chat(id), waiting.Milliseconds(since)
@@ -253,13 +288,13 @@ func (s *Service) countedInChats(ctx context.Context, kind, query string, user, 
 const knownSince = `CASE WHEN count(w.since) = count(*) THEN min(w.since) ELSE 0 END`
 
 func (s *Service) waitingChildQuestions(ctx context.Context, workspace, user int64) (waiting.List, error) {
-	return s.countedInChats(ctx, waiting.KindChildQuestion, `SELECT c.id, c.title, count(*), `+knownSince+`
+	return s.countedInChats(ctx, waiting.KindChildQuestion, `SELECT c.id, c.title, c.created_at, count(*), `+knownSince+`
 		`+reachFrom+` JOIN (SELECT b.parent_id AS chat, b.asked_at AS since `+ownersChildQuestion+` AND b.owner_id = ?1 AND b.workspace_id = ?2) w ON w.chat = c.id
 		WHERE `+ownActiveChat+` GROUP BY c.id ORDER BY c.id`, user, workspace)
 }
 
 func (s *Service) waitingSuggestions(ctx context.Context, workspace, user int64) (waiting.List, error) {
-	return s.countedInChats(ctx, waiting.KindSuggestion, `SELECT c.id, c.title, count(*), `+knownSince+`
+	return s.countedInChats(ctx, waiting.KindSuggestion, `SELECT c.id, c.title, c.created_at, count(*), `+knownSince+`
 		`+reachFrom+` JOIN (SELECT g.conversation_id AS chat, g.created_at AS since FROM conversation_suggestions g
 			JOIN conversation_members v ON v.conversation_id = g.conversation_id AND v.user_id = g.author_id AND v.role = 'viewer'
 			JOIN memberships a ON a.user_id = g.author_id AND a.workspace_id = ?2

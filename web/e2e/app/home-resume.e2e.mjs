@@ -47,14 +47,10 @@ scenario(
     const restricted = conversation(40, 'Someone else’s draft', { role: 'viewer', running: true })
     const archived = conversation(41, 'Archived review', { archived_at: at, running: true })
     let conversations = []
-    let reads = 0
     let resultReads = 0
     let identityMatches = true
     let resultDenied = false
-    await page.route(`**${base}/conversations`, (route) => {
-      reads++
-      return route.fulfill({ json: { conversations } })
-    })
+    await page.route(`**${base}/conversations`, (route) => route.fulfill({ json: { conversations } }))
     await page.route(`**${base}/conversations/${builder.id}`, (route) => route.fulfill({ json: builder }))
     await page.route(`**${apps}/${app.id}`, async (route) => {
       resultReads++
@@ -70,10 +66,9 @@ scenario(
     const add = page.getByRole('button', { name: 'Add Resume work to Home' })
     await add.waitFor()
     assert.equal(await resume.count(), 0)
-    assert.equal(reads, 0)
     assert.equal(resultReads, 0)
     await add.press('Enter')
-    await resume.getByText('No active conversations or app builds to resume.').waitFor()
+    await resume.getByText('No app builds to resume.').waitFor()
     await page.getByRole('button', { name: 'Done', exact: true }).click()
 
     await page.evaluate(
@@ -96,7 +91,7 @@ scenario(
     await page.reload()
     const result = resume.getByRole('link', { name: app.name })
     await result.waitFor()
-    assert.deepEqual(await resume.getByRole('link').allTextContents(), [name, app.name, waiting.title])
+    assert.deepEqual(await resume.getByRole('link').allTextContents(), [name, app.name])
     assert.equal(await result.getAttribute('href'), '/w/1/apps/result-37')
     assert.equal(await resume.getByRole('link', { name }).getAttribute('href'), '/w/1/apps/build-37')
     await result.focus()
@@ -128,7 +123,7 @@ scenario(
 
     conversations = [{ ...builder, archived_at: at }]
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await resume.getByText('No active conversations or app builds to resume.').waitFor()
+    await resume.getByText('No app builds to resume.').waitFor()
     assert.equal(await resume.getByRole('button', { name: 'Try again' }).count(), 0)
     conversations = [builder, waiting]
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -200,7 +195,7 @@ scenario(
     })
     await page.reload()
     const portuguese = page.getByRole('region', { name: 'Retomar trabalho' })
-    await portuguese.getByText('Aguardando você').waitFor()
+    await portuguese.getByRole('link', { name: app.name }).waitFor()
     await page.evaluate(() => {
       document.documentElement.dir = 'rtl'
       document.documentElement.style.fontSize = '20px'
@@ -216,10 +211,10 @@ scenario(
     await page.getByRole('button', { name: 'Customize', exact: true }).click()
     await page.getByRole('button', { name: 'Remove Resume work', exact: true }).press('Enter')
     await resume.waitFor({ state: 'hidden' })
-    const disabledReads = reads
+    const disabledReads = resultReads
     await page.reload()
     await page.getByRole('navigation', { name: 'Workspace shortcuts' }).getByRole('link', { name: 'Boards' }).waitFor()
-    assert.equal(reads, disabledReads)
+    assert.equal(resultReads, disabledReads)
     assert.deepEqual((await api(context, 'GET', home)).built_ins, ['boards'])
   },
   { viewport: { width: 320, height: 800 }, touch: true },
@@ -228,13 +223,13 @@ scenario(
 async function assertResumeFits(section) {
   await section.page().waitForFunction(() => {
     const desk = matchMedia('(max-width: 56.25rem)').matches ? '.desk-narrow' : '.desk-grid'
-    const section = document.querySelector(`${desk} .ui-home-recent`)
+    const section = [...document.querySelectorAll(`${desk} .ui-home-recent`)].at(-1)
     if (!section) return false
     const pane = section.closest('.desk-pane') ?? document.documentElement
     const bounds = pane.getBoundingClientRect()
     const rows = [...section.querySelectorAll('.ui-row')]
     return (
-      rows.length === 3 &&
+      rows.length === 2 &&
       rows.every((row) => {
         const box = row.getBoundingClientRect()
         return box.width >= 44 && box.height >= 44 && box.left >= bounds.left - 1 && box.right <= bounds.right + 1

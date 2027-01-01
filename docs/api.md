@@ -3912,6 +3912,9 @@ workspace_suspended` while the workspace is suspended.
 | `child_question` | questions child conversations asked their owner | the parent chat's | the parent chat |
 | `assistant_request` | what a connected assistant asked for in the inbox | the connection's name | the inbox (`notifications`) |
 | `routine_acceptance` | a routine on a coding agent that its owner hasn't accepted, or whose acceptance ended. One whose dates are over, or that an admin turned off, is left out | the routine's | the routine |
+| `routine_permission` | a permission question of a routine's run, in place of `permission`. `until` is the end of the run's wait when the question itself has none | the routine's | the run's chat |
+| `routine_continue` | a routine's newest run that ended unanswered or with unknown effects, while its owner [may continue it](#continuing-a-run-that-ended) | the routine's | the routine |
+| `memory` | notes the agent proposed to [remember](agent-memory.md), in a chat where they can still be approved | the chat's | the chat |
 | `suggestion` | messages readers of a shared chat suggested | the chat's | the chat |
 | `browser` | a chat whose agent handed its browser over, until the owner writes again, also in a run of a routine, which sends no notice | the chat's | the chat |
 
@@ -3921,7 +3924,8 @@ workspace_suspended` while the workspace is suspended.
   child's question or a routine from before the server recorded it). `until` is when the first of them
   expires, `null` when none does; a request ends with its connection's token when that is sooner. What expires comes first, the soonest first, then the longest wait, and
   what has no time last.
-- `title` is empty for a chat with no title. A question's tool, command, path or text is never in the
+- `title` is empty for a chat with no title; `created_at`, given for chats, lets a client name it by
+  its date. A question's tool, command, path or text is never in the
   reply, nor a message's or a suggestion's.
 - `target` has the shape of a notification's. A client ignores a `kind` it doesn't know: more may come.
 - `unread` is what couldn't be read, so an empty list with an entry here doesn't mean that nothing
@@ -7273,7 +7277,7 @@ replaces the same default. `hidden` are the defaults they hid.
 Add or remove one of the caller's own built-in items. Available kinds are `conversations`
 (recent conversations), `knowledge` (a shortcut to the knowledge base), `boards` (a shortcut
 to task boards), `files` (the files used last, from
-[`recent-files`](#get-apiworkspacesworkspacerecent-files)), and `resume` (active conversations and the last builder session on this browser).
+[`recent-files`](#get-apiworkspacesworkspacerecent-files)), and `resume` (the last builder session on this browser).
 Both operations return `204`, including repeats, and an unknown kind returns
 `404`. The selected kinds appear in `built_ins` and are kept per workspace membership separately
 from app placements. The usual access rules apply to every destination they open.

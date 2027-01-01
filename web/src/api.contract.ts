@@ -4,12 +4,14 @@ import type { Check } from './contract'
 import type { ChildAccountList, Family } from './conversations/Children'
 import type { TurnMetrics } from './conversations/transcript'
 import type * as Notifications from './notifications/api'
+import type * as Waiting from './waiting/api'
 
 type Is<T extends true> = T
 
 export type Contract = [
   Is<Check<Gen.Me, Api.Me>>,
   Is<Check<Gen.Workspace, Api.Workspace>>,
+  Is<Check<Gen.WaitingList, Waiting.WaitingList>>,
   Is<Check<Gen.WorkspacePublications, Api.WorkspacePublications>>,
   Is<Check<Gen.Member, Api.Member>>,
   Is<Check<Gen.Invite, Api.Invite>>,

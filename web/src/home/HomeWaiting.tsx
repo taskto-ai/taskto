@@ -9,7 +9,7 @@ import { routePath } from '../router'
 import { Button } from '../ui/Button'
 import { Icon, type IconName } from '../ui/Icon'
 import { Row, Rows } from '../ui/Rows'
-import type { WaitingItem, WaitingKind } from '../waiting/api'
+import type { WaitingItem, WaitingKind, WaitingTarget, WaitingUnread } from '../waiting/api'
 import { useWaitingHere } from '../waiting/useWaiting'
 import { HomeCard } from './HomeCard'
 
@@ -20,13 +20,17 @@ const KIND_ICON: Record<WaitingKind, IconName> = {
   child_question: 'conversations',
   assistant_request: 'agent',
   routine_acceptance: 'clock',
+  routine_permission: 'shield',
+  routine_continue: 'clock',
+  memory: 'sticky',
   suggestion: 'edit',
   browser: 'browser',
 }
 
-const LIVE: WaitingKind[] = ['permission', 'child_question']
+const LIVE: WaitingKind[] = ['permission', 'routine_permission', 'child_question']
 
-const rowKey = (item: WaitingItem) => `${item.kind}:${item.target.section}:${item.target.item ?? item.title}`
+const titleOf = ({ title = '', created_at }: Pick<WaitingUnread, 'title' | 'created_at'>) =>
+  title.trim() || (created_at ? conversationTitle({ title, created_at }) : '')
 
 function ShortRows<T>({ items, row }: { items: T[]; row: (item: T) => ReactNode }) {
   const t = useT()
@@ -35,13 +39,7 @@ function ShortRows<T>({ items, row }: { items: T[]; row: (item: T) => ReactNode 
     <>
       <Rows>{(all ? items : items.slice(0, SHOWN)).map(row)}</Rows>
       {items.length > SHOWN && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="ui-home-more"
-          aria-expanded={all}
-          onClick={() => setAll((was) => !was)}
-        >
+        <Button size="sm" variant="ghost" aria-expanded={all} onClick={() => setAll((was) => !was)}>
           {all ? t('home.waiting.fewer') : t('home.waiting.all', { count: items.length })}
         </Button>
       )}
@@ -68,11 +66,9 @@ function Unchecked({ text, loading, onRetry }: { text: string; loading?: boolean
 function WaitingRow({ workspace, item }: { workspace: number; item: WaitingItem }) {
   const t = useT()
   const f = useFormat()
-  const title =
-    item.title.trim() || (item.created_at ? conversationTitle({ ...item, created_at: item.created_at }) : '')
   return (
     <Row
-      title={<bdi>{title || t('home.waiting.assistant')}</bdi>}
+      title={<bdi>{titleOf(item) || t('home.waiting.assistant')}</bdi>}
       detail={t(`home.waiting.kinds.${item.kind}`, { count: item.count })}
       leading={<Icon name={KIND_ICON[item.kind]} size={18} />}
       status={
@@ -87,6 +83,23 @@ function WaitingRow({ workspace, item }: { workspace: number; item: WaitingItem 
   )
 }
 
+function UnreadRow({ workspace, entry }: { workspace: number; entry: WaitingUnread & { target: WaitingTarget } }) {
+  const t = useT()
+  return (
+    <Row
+      title={<bdi>{titleOf(entry)}</bdi>}
+      detail={
+        entry.computer ? t('home.waiting.computer', { computer: entry.computer }) : t('home.waiting.chatNotChecked')
+      }
+      leading={<Icon name="alert" size={18} />}
+      href={routePath({ workspace, ...entry.target })}
+    />
+  )
+}
+
+const inOneChat = (entry: WaitingUnread): entry is WaitingUnread & { target: WaitingTarget } =>
+  entry.target !== undefined
+
 export function NeedsYou({ workspace }: { workspace: number }) {
   const t = useT()
   const online = useOnline()
@@ -95,17 +108,16 @@ export function NeedsYou({ workspace }: { workspace: number }) {
   const { reload } = waiting
   useEffect(reload, [reload])
   const items = waiting.list?.items ?? []
-  const unchecked = waiting.list?.unchecked ?? []
-  const others = unchecked.filter((source) => source !== 'computers')
-  const problems = !online
-    ? [t('home.waiting.offline')]
+  const unread = waiting.list?.unread ?? []
+  const chats = unread.filter(inOneChat)
+  const problem = !online
+    ? t('home.waiting.offline')
     : waiting.failed
-      ? [t('home.waiting.failed')]
-      : [
-          ...(others.length < unchecked.length ? [t('home.waiting.computers')] : []),
-          ...(others.length > 0 ? [t('home.waiting.partly')] : []),
-        ]
-  if (items.length === 0 && problems.length === 0) return null
+      ? t('home.waiting.failed')
+      : unread.length > 0
+        ? t('home.waiting.partly')
+        : null
+  if (items.length === 0 && problem === null) return null
   const retry = () => {
     heading.current?.focus()
     reload()
@@ -114,15 +126,19 @@ export function NeedsYou({ workspace }: { workspace: number }) {
     <HomeCard
       title={items.length > 0 ? t('home.waiting.titleCount', { count: items.length }) : t('home.waiting.title')}
       titleRef={heading}
-      className="ui-home-card-wide ui-home-waiting"
+      className="ui-home-card-wide"
       busy={waiting.loading}
     >
       {items.length > 0 && (
-        <ShortRows items={items} row={(item) => <WaitingRow key={rowKey(item)} workspace={workspace} item={item} />} />
+        <ShortRows items={items} row={(item) => <WaitingRow key={item.id} workspace={workspace} item={item} />} />
       )}
-      {problems.length > 0 && (
-        <Unchecked text={problems.join(' ')} loading={waiting.loading} onRetry={online ? retry : undefined} />
+      {chats.length > 0 && (
+        <ShortRows
+          items={chats}
+          row={(entry) => <UnreadRow key={`${entry.kind}:${entry.target.item}`} workspace={workspace} entry={entry} />}
+        />
       )}
+      {problem !== null && <Unchecked text={problem} loading={waiting.loading} onRetry={online ? retry : undefined} />}
     </HomeCard>
   )
 }
@@ -159,7 +175,7 @@ export function WorkingNow({ workspace, agents }: { workspace: number; agents: b
     <HomeCard
       title={running.length > 0 ? t('home.working.titleCount', { count: running.length }) : t('home.working.title')}
       titleRef={heading}
-      className="ui-home-recent ui-home-working"
+      className="ui-home-recent"
       busy={work.loading}
     >
       {running.length > 0 && (

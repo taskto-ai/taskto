@@ -18,7 +18,7 @@ func waitingSources(opts Options) []waiting.Source {
 		sources = append(sources, opts.Notifications.WaitingSource())
 	}
 	if opts.Routines != nil {
-		sources = append(sources, opts.Routines.WaitingSource())
+		sources = append(sources, opts.Routines.WaitingSource(), opts.Routines.ContinueSource())
 	}
 	return sources
 }

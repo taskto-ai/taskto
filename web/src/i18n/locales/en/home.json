@@ -141,7 +141,8 @@
       "expires": "Expires {when}",
       "offline": "What waits for you can’t be checked offline.",
       "failed": "What waits for you couldn’t be checked.",
-      "computers": "A computer of yours is offline or didn’t answer, so its questions aren’t listed.",
+      "computer": "{computer} didn’t answer, so its questions aren’t listed",
+      "chatNotChecked": "Couldn’t be checked",
       "partly": "Some of what waits for you couldn’t be checked.",
       "kinds": {
         "permission_one": "Asks for permission",
@@ -155,7 +156,13 @@
         "suggestion_one": "A suggested message",
         "suggestion_other": "{count} suggested messages",
         "browser_one": "Handed you the browser",
-        "browser_other": "Handed you the browser"
+        "browser_other": "Handed you the browser",
+        "routine_permission_one": "Routine: asks for permission",
+        "routine_permission_other": "Routine: asks for permission, {count} times",
+        "routine_continue_one": "Routine: stopped, continue it or leave it",
+        "routine_continue_other": "Routine: stopped, continue it or leave it",
+        "memory_one": "A note to remember",
+        "memory_other": "{count} notes to remember"
       }
     },
     "working": {

@@ -142,7 +142,8 @@
       "expires": "Expira {when}",
       "offline": "Não é possível verificar offline o que espera por você.",
       "failed": "Não foi possível verificar o que espera por você.",
-      "computers": "Um computador seu está offline ou não respondeu, então as perguntas dele não aparecem aqui.",
+      "computer": "{computer} não respondeu, então as perguntas dele não aparecem aqui",
+      "chatNotChecked": "Não foi possível verificar",
       "partly": "Não foi possível verificar parte do que espera por você.",
       "kinds": {
         "permission_one": "Pede permissão",
@@ -162,7 +163,16 @@
         "suggestion_other": "{count} mensagens sugeridas",
         "browser_one": "Passou o navegador para você",
         "browser_many": "Passou o navegador para você",
-        "browser_other": "Passou o navegador para você"
+        "browser_other": "Passou o navegador para você",
+        "routine_permission_one": "Rotina: pede permissão",
+        "routine_permission_many": "Rotina: pede permissão, {count} vezes",
+        "routine_permission_other": "Rotina: pede permissão, {count} vezes",
+        "routine_continue_one": "Rotina: parou, continue ou deixe como está",
+        "routine_continue_many": "Rotina: parou, continue ou deixe como está",
+        "routine_continue_other": "Rotina: parou, continue ou deixe como está",
+        "memory_one": "Uma nota para lembrar",
+        "memory_many": "{count} notas para lembrar",
+        "memory_other": "{count} notas para lembrar"
       }
     },
     "working": {
