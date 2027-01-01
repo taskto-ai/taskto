@@ -921,6 +921,111 @@ test('the refusal of an older save is not taken for another writer while the kee
   expect(screen.getAllByRole('tab')).toHaveLength(4)
 })
 
+async function overtakenSave() {
+  const guard = vi.fn((go: () => void) => go())
+  guards.ask = guard
+  const arrives = gate()
+  const olderReply = gate()
+  const newerReply = gate()
+  const remote = server(two)
+  const calls = await mount(two, '/w/1/conversations', remote.routes)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  remote.state.arrives = arrives.wait
+  remote.state.replies = olderReply.wait
+  fireEvent.pointerDown(within(document.querySelectorAll<HTMLElement>('.desk-pane')[1]).getByTestId('page'))
+  await wait(SAVE_DELAY_MS)
+  expect(puts(calls)).toHaveLength(1)
+  remote.state.replies = newerReply.wait
+  newTab()
+  act(() => {
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  await wait(0)
+  expect(puts(calls).map((c) => (c.body as { version: number }).version)).toEqual([3, 3])
+  expect(remote.state.version).toBe(4)
+  const open = async (which: 'older' | 'newer') => {
+    if (which === 'older') {
+      arrives.open()
+      olderReply.open()
+    } else {
+      newerReply.open()
+    }
+    await wait(0)
+    await wait(0)
+  }
+  return { guard, remote, calls, open }
+}
+
+const replyOrders = [
+  ['the refusal first', ['older', 'newer']],
+  ['the refusal last', ['newer', 'older']],
+] as const
+
+test.each(replyOrders)(
+  'a save overtaken by this window’s own newer one asks nothing and saves nothing again, %s',
+  async (_, order) => {
+    const { guard, remote, calls, open } = await overtakenSave()
+    const before = asked(guard).length
+    for (const which of order) await open(which)
+    await wait(SAVE_DELAY_MS * 3)
+    expect(asked(guard)).toHaveLength(before)
+    expect(puts(calls)).toHaveLength(2)
+    expect(remote.state.version).toBe(4)
+    expect(screen.getAllByRole('tab')).toHaveLength(4)
+  },
+)
+
+test.each(replyOrders)('a change made after the newer save is saved once both are answered, %s', async (_, order) => {
+  const { guard, remote, calls, open } = await overtakenSave()
+  newTab()
+  const before = asked(guard).length
+  for (const which of order) await open(which)
+  await wait(SAVE_DELAY_MS * 3)
+  expect(asked(guard)).toHaveLength(before)
+  expect(puts(calls).map((c) => (c.body as { version: number }).version)).toEqual([3, 3, 4])
+  expect(remote.state.version).toBe(5)
+  expect(JSON.stringify(remote.state.layout).split('"path"')).toHaveLength(6)
+})
+
+test.each(replyOrders)(
+  'another window’s change after the newer save is asked about and not saved over, %s',
+  async (_, order) => {
+    const { guard, remote, calls, open } = await overtakenSave()
+    const before = asked(guard).length
+    guard.mockImplementation(() => undefined)
+    remote.state.layout = other
+    remote.state.version = 5
+    for (const which of order) await open(which)
+    await wait(SAVE_DELAY_MS * 3)
+    expect(asked(guard).length).toBeGreaterThan(before)
+    expect(puts(calls)).toHaveLength(2)
+    expect(remote.state.layout).toEqual(other)
+    guards.ask = null
+    act(() => {
+      for (const again of guards.refresh) again()
+    })
+    await wait(0)
+    expect(pages()).toEqual(['apps'])
+  },
+)
+
+test('a refusal by a desk whose version went back is adopted once and the next change is saved on it', async () => {
+  const remote = server(two)
+  const calls = await mount(two, '/w/1/conversations', remote.routes)
+  remote.state.layout = other
+  remote.state.version = 1
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fireEvent.click(screen.getByRole('tab', { name: 'Files & Docs' }))
+  await wait(SAVE_DELAY_MS)
+  await wait(SAVE_DELAY_MS * 3)
+  expect(puts(calls)).toHaveLength(1)
+  expect(pages()).toEqual(['apps'])
+  newTab()
+  await wait(SAVE_DELAY_MS)
+  expect((puts(calls)[1].body as { version: number }).version).toBe(1)
+  expect(remote.state.version).toBe(2)
+})
+
 test('a pagehide save does not overwrite a concurrent writer whose version it guessed', async () => {
   const late = gate()
   const remote = server(two)

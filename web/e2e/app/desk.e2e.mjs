@@ -566,59 +566,89 @@ scenario('the newest layout is saved when the page is hidden while an older save
   assert.fail('the third tab never reached the server')
 })
 
+async function overtakenSave(s) {
+  const { page } = s
+  await page.addInitScript(() => {
+    const handled = []
+    const json = Response.prototype.json
+    Response.prototype.json = async function () {
+      const body = await json.call(this)
+      if (this.url.endsWith('/layout')) setTimeout(() => handled.push(this.status), 0)
+      return body
+    }
+    window.handledSaves = handled
+  })
+  await seed(
+    s,
+    alone(
+      group('ga', 'ta', [
+        ['ta', 'knowledge'],
+        ['tb', 'home'],
+        ['tc', 'boards'],
+      ]),
+    ),
+  )
+  await page.goto(at('knowledge'))
+  await place(page, 'ta').waitFor()
+  const seen = pause()
+  const accepted = pause()
+  const refused = pause()
+  const deliver = { 200: pause(), 409: pause() }
+  let requests = 0
+  await page.route(`**${desk}/layout`, async (route) => {
+    requests += 1
+    if (requests > 2) return route.continue()
+    const older = requests === 1
+    if (older) {
+      seen.release()
+      await accepted.wait
+    }
+    const response = await route.fetch()
+    const status = older ? 409 : 200
+    assert.equal(response.status(), status)
+    ;(older ? refused : accepted).release()
+    await deliver[status].wait
+    await route.fulfill({ response })
+  })
+  await page.getByRole('button', { name: 'Close Home' }).click()
+  await inTime(seen.wait, 'no save of the layout after “Close Home”')
+  await draft(page)
+  await page.getByRole('button', { name: 'Close Boards' }).click()
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
+  await inTime(refused.wait, 'the newer save and then the refusal of the older one did not both come')
+  return async (status) => {
+    deliver[status].release()
+    await page.waitForFunction((expected) => window.handledSaves.includes(expected), status)
+  }
+}
+
+async function nothingAsked({ page, context }) {
+  await new Promise((resolve) => setTimeout(resolve, 2000))
+  assert.equal(await asking(page).count(), 0)
+  assert.equal(await draftText(page), 'unsaved draft')
+  await savedTabs(context, 1)
+  assert.equal(await asking(page).count(), 0)
+  assert.equal(await draftText(page), 'unsaved draft')
+}
+
 scenario(
   'the refusal of an older save asks nothing while the save made when the page was hidden is still unanswered',
   async (s) => {
-    const { page, context } = s
-    await seed(
-      s,
-      alone(
-        group('ga', 'ta', [
-          ['ta', 'knowledge'],
-          ['tb', 'home'],
-          ['tc', 'boards'],
-        ]),
-      ),
-    )
-    await page.goto(at('knowledge'))
-    await place(page, 'ta').waitFor()
-    const seen = pause()
-    const accepted = pause()
-    const refused = pause()
-    let requests = 0
-    await page.route(`**${desk}/layout`, async (route) => {
-      requests += 1
-      if (requests === 1) {
-        seen.release()
-        await accepted.wait
-        const response = await route.fetch()
-        assert.equal(response.status(), 409)
-        await route.fulfill({ response })
-        refused.release()
-        return
-      }
-      if (requests === 2) {
-        const response = await route.fetch()
-        assert.equal(response.status(), 200)
-        accepted.release()
-        await refused.wait
-        await route.fulfill({ response })
-        return
-      }
-      await route.continue()
-    })
-    await page.getByRole('button', { name: 'Close Home' }).click()
-    await inTime(seen.wait, 'no save of the layout after “Close Home”')
-    await draft(page)
-    await page.getByRole('button', { name: 'Close Boards' }).click()
-    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
-    await inTime(refused.wait, 'the newer save and then the refusal of the older one did not both come')
-    await new Promise((resolve) => setTimeout(resolve, 2000))
-    assert.equal(await asking(page).count(), 0)
-    assert.equal(await draftText(page), 'unsaved draft')
-    await savedTabs(context, 1)
-    assert.equal(await asking(page).count(), 0)
-    assert.equal(await draftText(page), 'unsaved draft')
+    const handle = await overtakenSave(s)
+    await handle(409)
+    assert.equal(await asking(s.page).count(), 0)
+    await handle(200)
+    await nothingAsked(s)
+  },
+)
+
+scenario(
+  'the refusal of an older save asks nothing after the save made when the page was hidden was answered',
+  async (s) => {
+    const handle = await overtakenSave(s)
+    await handle(200)
+    await handle(409)
+    await nothingAsked(s)
   },
 )
 
