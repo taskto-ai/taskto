@@ -163,35 +163,82 @@ func TestASupervisorLeavesADecidedJobAlone(t *testing.T) {
 	}
 }
 
+type slowLaunch struct {
+	cmd    *exec.Cmd
+	exited <-chan struct{}
+}
+
+func (s slowLaunch) over() bool {
+	select {
+	case <-s.exited:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s slowLaunch) killed() bool {
+	status, ok := s.cmd.ProcessState.Sys().(syscall.WaitStatus)
+	return ok && status.Signaled() && status.Signal() == syscall.SIGKILL
+}
+
 func TestASlowFirstLaunchDoesNotRunTheCommandTwice(t *testing.T) {
+	const firstWait, secondWait, watchdogWait = 2 * time.Second, time.Minute, 30 * time.Second
 	work := t.TempDir()
 	pidFile := filepath.Join(work, "slow.pid")
+	wake := filepath.Join(work, "wake")
 	proof := filepath.Join(work, "ran")
 	slow := filepath.Join(work, "slow")
-	script := "#!/bin/sh\necho $$ > " + pidFile + "\nsleep 2\nwhile [ \"$1\" != \"--\" ]; do shift; done\nshift\nexec \"$@\"\n"
+	script := "#!/bin/sh\necho $$ > '" + pidFile + "'\nwhile [ ! -e '" + wake + "' ]; do kill -0 $PPID || exit 1; sleep 0.1; done\nwhile [ \"$1\" != \"--\" ]; do shift; done\nshift\nexec \"$@\"\n"
 	if err := os.WriteFile(slow, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	var e *Engine
+	var first slowLaunch
+	var watchdog *time.Timer
+	launches := 0
+	launcher := func(exe string, args, env []string) (*exec.Cmd, <-chan struct{}, error) {
+		launches++
+		if launches > 1 {
+			e.cfg.StartWait = secondWait
+			return launch(exe, args, env)
+		}
+		cmd, exited, err := launch(exe, args, env)
+		if err != nil {
+			return nil, nil, err
+		}
+		first = slowLaunch{cmd: cmd, exited: exited}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); <-exited })
+		readPID(t, pidFile)
+		watchdog = time.AfterFunc(watchdogWait, func() { _ = cmd.Process.Kill() })
+		return cmd, exited, nil
+	}
 	exe, _ := os.Executable()
-	e, err := New(Config{Root: t.TempDir(), Exe: exe, Env: DefaultEnv(), Scope: slow, StartWait: 300 * time.Millisecond})
+	e, err := New(Config{Root: t.TempDir(), Exe: exe, Env: DefaultEnv(), Scope: slow, StartWait: firstWait, Launch: launcher})
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := request(t, "echo ran >> '"+proof+"'", time.Hour)
-	began := time.Now()
 	if _, err := e.Start(req); err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(began); took > 1500*time.Millisecond {
-		t.Fatalf("the start waited %v for the first launch", took)
+	if !watchdog.Stop() {
+		t.Fatal("the start waited for the first launch")
 	}
-	if alive(readPID(t, pidFile)) {
-		t.Fatal("the first launch was left running")
+	if !first.over() {
+		t.Error("the first launch was left running")
 	}
 	eventually(t, "the end", func() bool { return statusOf(t, e, req.ID) == Exited })
-	time.Sleep(2500 * time.Millisecond)
-	if n := lines(proof); n != 1 || statusOf(t, e, req.ID) != Exited {
-		t.Fatalf("the command ran %d times, status %q", n, statusOf(t, e, req.ID))
+	eventually(t, "the supervisor to be gone", func() bool { return !lockHeld(filepath.Join(e.dir(req.ID), lockName)) })
+	if err := os.WriteFile(wake, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the first launch to be over", first.over)
+	if !first.killed() {
+		t.Errorf("the first launch was not stopped, it ended with %v", first.cmd.ProcessState)
+	}
+	if n := lines(proof); n != 1 || launches != 2 || statusOf(t, e, req.ID) != Exited {
+		t.Fatalf("the command ran %d times in %d launches, status %q", n, launches, statusOf(t, e, req.ID))
 	}
 }
 
