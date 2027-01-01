@@ -903,7 +903,7 @@ for (const [width, height] of [
         await page.waitForFunction(() => document.getAnimations().length === 0)
         const box = await trigger.evaluate((el) => {
           const r = el.getBoundingClientRect()
-          const icon = el.querySelector('svg')?.getBoundingClientRect()
+          const icon = el.querySelector('svg:not(.desk-menu-mark)')?.getBoundingClientRect()
           return {
             left: r.left,
             right: r.right,
@@ -914,6 +914,7 @@ for (const [width, height] of [
           }
         })
         assert.ok(box.left >= 0 && box.right <= width, `the trigger lies in the viewport: ${JSON.stringify(box)}`)
+        assert.ok(box.iconRight > box.iconLeft, 'the desktop indicator has a visible width')
         assert.ok(box.iconLeft >= 0 && box.iconRight <= width, `the indicator is visible: ${JSON.stringify(box)}`)
         assert.ok(box.iconLeft >= box.left && box.iconRight <= box.right, 'the indicator is inside the trigger')
         assert.ok(box.overflow <= 0, `the page does not scroll sideways: ${JSON.stringify(box)}`)
