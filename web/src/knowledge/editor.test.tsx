@@ -423,8 +423,116 @@ test('the editors load on demand and the visual surface keeps a focus ring', () 
   expect(editor).not.toMatch(/^import .* from '\.\/(VisualEditor|CodeEditor)'/m)
   expect(editor).toMatch(/lazy\(\(\) => import\('\.\/VisualEditor'\)/)
   expect(editor).toMatch(/lazy\(\(\) => import\('\.\/CodeEditor'\)/)
-  const css = source('src/knowledge/VisualEditor.css')
-  expect(css).toMatch(/\.kb-visual-content:focus-within \{[^}]*outline: var\(--line-focus\) solid var\(--color-focus\)/)
+})
+
+test('each editing field has one edge, and its focus ring is drawn over that edge', () => {
+  for (const [file, field] of [
+    ['VisualEditor.css', '.kb-visual-content:has(.ProseMirror:focus)'],
+    ['CodeEditor.css', '.kb-code-editor .cm-editor.cm-focused'],
+    ['knowledge.css', '.kb-editor-text:focus-visible'],
+  ]) {
+    const css = source(`src/knowledge/${file}`)
+    const rule = css.slice(css.indexOf(`${field} {`)).split('}')[0]
+    expect(rule, field).toContain('outline-offset: calc(-1 * var(--line-focus));')
+    if (file !== 'knowledge.css') expect(rule, field).toContain('outline: var(--line-focus) solid var(--color-focus);')
+  }
+})
+
+async function visual(value: string) {
+  const onChange = vi.fn()
+  render(
+    <VisualEditor
+      value={value}
+      onChange={onChange}
+      label="Text"
+      resolveImage={() => null}
+      onUploadImage={async () => null}
+      onUnsupported={() => {}}
+    />,
+  )
+  const surface = await screen.findByRole('textbox', { name: 'Text' })
+  const editor = (surface as unknown as { editor: Editor }).editor
+  return { onChange, editor, toolbar: screen.getByRole('toolbar', { name: 'Formatting' }) }
+}
+
+const pressed = (toolbar: HTMLElement) =>
+  within(toolbar)
+    .getAllByRole('button')
+    .filter((b) => b.getAttribute('aria-pressed') === 'true')
+    .map((b) => b.getAttribute('aria-label'))
+
+test('the visual toolbar draws one icon per tool, all of one size, and no letters', async () => {
+  const { toolbar } = await visual('# Plan\n')
+  const buttons = within(toolbar).getAllByRole('button')
+  expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+    'Bold',
+    'Italic',
+    'Heading',
+    'Bulleted list',
+    'Checklist',
+    'Quote',
+    'Code block',
+    'Insert table',
+    'Link',
+    'Insert image',
+  ])
+  expect(buttons.map((b) => b.textContent).join('')).toBe('')
+  const icons = buttons.map((b) => b.querySelector('svg.ui-icon'))
+  expect(
+    new Set(icons.map((icon) => `${icon?.getAttribute('width')} ${icon?.getAttribute('stroke-width')}`)).size,
+  ).toBe(1)
+  expect(new Set(icons.map((icon) => icon?.querySelector('path')?.getAttribute('d'))).size).toBe(buttons.length)
+})
+
+test('the visual toolbar presses what is on at the caret', async () => {
+  const { editor, toolbar } = await visual('# Plan\n\nSome **bold** text.\n\n- one\n\n> said\n')
+  const at = (text: string) => {
+    let found = 0
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text?.includes(text)) found = pos + 1
+    })
+    act(() => void editor.commands.setTextSelection(found))
+  }
+  at('Plan')
+  expect(pressed(toolbar)).toEqual(['Heading'])
+  at('bold')
+  expect(pressed(toolbar)).toEqual(['Bold'])
+  at('one')
+  expect(pressed(toolbar)).toEqual(['Bulleted list'])
+  at('said')
+  expect(pressed(toolbar)).toEqual(['Quote'])
+  expect(within(toolbar).getByRole('button', { name: 'Insert table' }).hasAttribute('aria-pressed')).toBe(false)
+})
+
+test('a pressed Heading turns a heading of any level back into text', async () => {
+  const { editor, toolbar, onChange } = await visual('# Plan\n')
+  act(() => void editor.commands.setTextSelection(2))
+  fireEvent.click(within(toolbar).getByRole('button', { name: 'Heading' }))
+  expect(onChange).toHaveBeenLastCalledWith('Plan\n')
+  fireEvent.click(within(toolbar).getByRole('button', { name: 'Heading' }))
+  expect(onChange).toHaveBeenLastCalledWith('## Plan\n')
+})
+
+test('the toolbar is one tab stop, and the arrows move in it in the reading direction', async () => {
+  const { toolbar } = await visual('Plan\n')
+  const stops = () =>
+    within(toolbar)
+      .getAllByRole('button')
+      .filter((b) => b.tabIndex === 0)
+      .map((b) => b.getAttribute('aria-label'))
+  expect(stops()).toEqual(['Bold'])
+  const press = (key: string) => act(() => void fireEvent.keyDown(document.activeElement as Element, { key }))
+  act(() => within(toolbar).getByRole('button', { name: 'Bold' }).focus())
+  press('ArrowRight')
+  expect(stops()).toEqual(['Italic'])
+  press('End')
+  expect(stops()).toEqual(['Insert image'])
+  press('ArrowRight')
+  expect(stops()).toEqual(['Bold'])
+  toolbar.style.direction = 'rtl'
+  press('ArrowLeft')
+  expect(stops()).toEqual(['Italic'])
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Italic')
 })
 
 function channels(color: string): [number, number, number, number] {

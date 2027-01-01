@@ -613,7 +613,9 @@ and composer have their own scroll arrangements.
 - **An icon keeps one meaning.** `download` is a download and `restart` reads something again; a
   chevron only opens, closes or moves one step, and `clock` is time or history. A whiteboard is
   `whiteboard` wherever it is named, and a note is `sticky`. `read` (two ticks) and `unread` (a ring
-  with a dot) mark something read or unread; `check` completes, chooses or turns on.
+  with a dot) mark something read or unread; `check` completes, chooses or turns on. `bold`, `italic`,
+  `heading`, `list`, `checklist`, `quote`, `code` and `table` format a document; `text` is a piece of text on
+  a whiteboard and `rows` a list of things.
 - **States.** Loading is a `Skeleton` of what is coming, with "Loading" said to a screen reader;
   empty is an `EmptyState` that says what to do next, with the action; an error is a `Notice` with
   `tone="danger"` (an alert) that says what failed and what to do, from the server's code
@@ -925,6 +927,36 @@ something to say. The line opens the details.
 - **Never behind an info button:** an error, a warning, a change that waits for a restart, why a saved
   value is ignored, "Not installed" and how to fix it, the words of a consent, and a list of what is
   shared, approved or lost (`web/src/settings/server.test.tsx`, `web/src/settings/movedHelp.test.tsx`).
+
+### The document editor
+
+Reading a document and editing it are the same page, so pressing Edit changes what a person can do and
+not how the text looks (`web/src/knowledge/`).
+
+- **One set of rules for the text.** Reading, Visual and Preview all take their type, spacing, lists,
+  quotes, code and tables from `prose.css`. The visual editor draws its blocks with the same
+  `ui-prose-*` classes (`readingLook.ts`), so a rule is written once. What reading does and the editor's own
+  elements can't (a column of numbers set to the end, a line break in the source shown as a space) is drawn
+  by decorations, which never reach the saved Markdown. A new kind of block gets its class there.
+- **A heading looks as it reads.** The page's title is the `h1`, so reading draws a document's `#` one step
+  down. Visual keeps the document's own levels in its markup and takes reading's sizes.
+- **Spaces stay plain spaces.** Where reading sets `nowrap`, Visual sets `pre`: where text
+  collapses its spaces, a browser puts a no-break space in for one typed at the end.
+- **One edge.** A field has one border (`border-strong`), and its focus ring is drawn over it, inside the
+  field. It never makes a second line.
+- **The toolbar is icons of one size in groups** (`EditorToolbar.tsx`), each an `IconButton` with its name as
+  the tooltip, 44px on touch. It is one tab stop, and the arrow keys move in it. In Visual a tool is pressed
+  when it is on at the caret, a tint with a `border-strong` edge. Write shows the marks themselves, so nothing
+  is pressed there, and a tool that only inserts (a table, an image) never is. A row that is too narrow scrolls in
+  itself and fades where there is more.
+- **On a phone the page is the only thing that scrolls.** The field grows with its text, the toolbar
+  stays at the top and Save and Cancel at the bottom, edge to edge, with nothing showing under them. Both
+  say how much room they take in the page's `scroll-padding` (`editorBars.ts`), so the line being typed is
+  always between them. In a pane lower than 28rem, such as with the keyboard open on a small phone, Save and
+  Cancel follow the text instead.
+
+`web/e2e/app/document-editor.e2e.mjs` measures these in Chromium, and `web/src/knowledge/editor.test.tsx`
+checks the toolbar.
 
 ### Dragging
 

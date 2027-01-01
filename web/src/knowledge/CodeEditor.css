@@ -6,7 +6,7 @@
 
   .kb-code-editor .cm-editor {
     block-size: var(--kb-editor-height);
-    border: var(--line-thin) solid var(--color-border);
+    border: var(--line-thin) solid var(--color-border-strong);
     border-radius: var(--radius-md);
     background: var(--color-surface);
     color: var(--color-text);
@@ -16,7 +16,7 @@
 
   .kb-code-editor .cm-editor.cm-focused {
     outline: var(--line-focus) solid var(--color-focus);
-    outline-offset: var(--line-focus-offset);
+    outline-offset: calc(-1 * var(--line-focus));
   }
 
   .kb-code-editor .cm-scroller {
@@ -48,5 +48,12 @@
   .kb-code-editor .cm-selectionBackground,
   .kb-code-editor .cm-focused .cm-selectionBackground {
     background: var(--color-selected);
+  }
+
+  @container kb (max-width: 48rem) {
+    .kb-code-editor .cm-editor {
+      block-size: auto;
+      min-block-size: var(--kb-editor-height);
+    }
   }
 }
