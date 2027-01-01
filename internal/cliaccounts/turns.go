@@ -829,17 +829,23 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 }
 
 type passed struct {
-	done     cliworker.Event
-	last     int
-	limited  bool
-	model    string
-	reported string
-	text     string
-	tokens   cliworker.Tokens
-	call     *cliworker.Tokens
-	hasUsage bool
-	hop      *modelHop
-	refused  bool
+	done        cliworker.Event
+	last        int
+	trail       cliworker.LimitTrail
+	refusedLast bool
+	limited     bool
+	model       string
+	reported    string
+	text        string
+	tokens      cliworker.Tokens
+	call        *cliworker.Tokens
+	hasUsage    bool
+	hop         *modelHop
+	refused     bool
+}
+
+func (r *passed) endedAtLimit(cli cliworker.CLI, standing bool) bool {
+	return r.done.Status == cliworker.StatusFailed && (r.refusedLast || r.trail.EndedBy(r.done, cli, standing))
 }
 
 func spent(total cliworker.Tokens) *cliworker.Tokens {
@@ -901,16 +907,12 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 			e.Seq -= hidden
 			e = s.seen(spec, e)
 			s.recordEvent(record, p, at, spec.ID, e)
+			res.trail.Follow(e, spec.CLI, res.model)
 			switch e.Type {
 			case cliworker.EventUsage:
 				res.count(e)
 				if e.Last != nil {
 					res.call = e.Last
-				}
-				for _, l := range e.Limits {
-					if l.ReachedFor(spec.CLI, res.model) {
-						res.limited = true
-					}
 				}
 			case cliworker.EventReady:
 				hidden++
@@ -923,9 +925,13 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 				res.done, res.last = e, e.Seq
 				if spec.Proxy != nil {
 					s.mu.Lock()
-					res.limited = res.limited || s.proxyLimited[spec.ID]
+					_, res.refusedLast = s.proxyLimited[spec.ID]
 					delete(s.proxyLimited, spec.ID)
 					s.mu.Unlock()
+				}
+				res.limited = res.endedAtLimit(spec.CLI, false)
+				if res.trail.Reported() && e.Status == cliworker.StatusFailed && !res.limited {
+					slog.InfoContext(record, "cli turn: a usage limit was reported on the way, and the turn went on and failed for another reason", "turn", spec.ID, "cli", spec.CLI)
 				}
 				s.recordTokens(record, p, t, res)
 				if sum := s.finishFiles(record, p, spec); !sum.Empty() {
@@ -1052,7 +1058,7 @@ func (s *Service) stopped(ctx context.Context, p conversations.Principal, t Turn
 		return ""
 	}
 	limited, until := c.limited(res.model, time.Now())
-	if res.limited || limited {
+	if res.endedAtLimit(t.Spec().CLI, limited) {
 		return "reached its usage limit" + untilText(until)
 	}
 	return ""

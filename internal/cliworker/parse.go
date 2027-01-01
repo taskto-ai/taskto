@@ -42,7 +42,7 @@ func newParser(cli CLI, emit func(Event)) *parser {
 
 var authFailure = regexp.MustCompile(`(?i)\b401 unauthori[sz]ed|status:? 401\b|invalid api key|please run /login|oauth token (has )?expired|(access|auth|oauth) token (has )?(expired|been revoked)|authentication_failed|not (logged|signed) in\b|(log|sign) in again|refresh token (was )?(already used|reused|expired|revoked|invalid)`)
 
-var usageLimit = regexp.MustCompile(`(?i)usage limit reached|you've (reached|hit) your [a-z ]{0,30}limit|out of usage credits`)
+var usageLimit = regexp.MustCompile(`(?i)usage limit reached|you['’]ve (reached|hit) your [a-z '’]{0,30}limit|out of usage credits`)
 
 func (p *parser) limitReached(msg string) {
 	p.emit(Event{Type: EventUsage, Limits: []Limit{{Window: "plan", Status: "rejected", Detail: cut(msg, maxToolText)}}})

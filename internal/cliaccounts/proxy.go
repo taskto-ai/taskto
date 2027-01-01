@@ -225,15 +225,8 @@ func (s *Service) handleProxy(w http.ResponseWriter, r *http.Request) {
 			res.Header.Del("Set-Cookie")
 			if res.StatusCode == http.StatusTooManyRequests {
 				s.recordProxyLimit(a, res)
-				s.mu.Lock()
-				if s.proxyLimited == nil {
-					s.proxyLimited = map[string]bool{}
-				}
-				if s.tokens[proxyTokenPurpose+" "+c.Turn] == c.Nonce {
-					s.proxyLimited[c.Turn] = true
-				}
-				s.mu.Unlock()
 			}
+			s.noteProxyAnswer(c, rest, started, res.StatusCode)
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
@@ -249,6 +242,29 @@ func (s *Service) handleProxy(w http.ResponseWriter, r *http.Request) {
 	rp.ServeHTTP(rec, r)
 	slog.InfoContext(r.Context(), "cli proxy", "account", a.ID, "user", c.User, "conversation", c.Conversation,
 		"method", r.Method, "path", rest, "status", rec.status, "took", time.Since(started).Round(time.Millisecond))
+}
+
+type proxyRefusal struct {
+	path string
+	at   time.Time
+}
+
+func (s *Service) noteProxyAnswer(c proxyClaims, path string, asked time.Time, status int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tokens[proxyTokenPurpose+" "+c.Turn] != c.Nonce {
+		return
+	}
+	last, refused := s.proxyLimited[c.Turn]
+	switch {
+	case status == http.StatusTooManyRequests:
+		if s.proxyLimited == nil {
+			s.proxyLimited = map[string]proxyRefusal{}
+		}
+		s.proxyLimited[c.Turn] = proxyRefusal{path: path, at: time.Now()}
+	case refused && status < http.StatusMultipleChoices && path == last.path && asked.After(last.at):
+		delete(s.proxyLimited, c.Turn)
+	}
 }
 
 func (s *Service) proxyAccount(ctx context.Context, c proxyClaims) (sharedRow, string, error) {

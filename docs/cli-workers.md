@@ -1752,8 +1752,11 @@ Shown per account in Settings and in the conversation header, "as of" the time t
   An on-demand refresh without a turn can use `codex app-server`'s `account/rateLimits/read`
   later.
 - **Grok Build** reports tokens and cost per turn but no subscription limits; the UI says
-  "not reported by Grok Build".
+  "not reported by Grok Build". A turn that fails with its limit message ("You’ve reached your free
+  Grok Build usage limit …", with a typographic apostrophe) marks the account's limit as `rejected`.
 - **Antigravity** is read before each turn with `agy usage --json`, by [the reader in antigravity.md](antigravity.md#quota). What can't be read is unknown, never zero.
+
+Whether a reported limit also ended the turn is decided [by what came after it](account-switching.md#when-a-limit-ended-the-turn).
 
 A turn that ends on a limit (Claude's `rejected`, Codex's usage-limit error) fails with the
 reset time, and the account shows it.
