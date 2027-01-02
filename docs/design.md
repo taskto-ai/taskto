@@ -443,7 +443,10 @@ that opens it.
   its own translation key, so a language orders and words each one, and two facts that read as one
   sentence ("Live, version 1", "Shared by Eve, read only") are one key written as a sentence. After
   every item but the last, `Details` writes a visually hidden `common.detailsSeparator`, so a
-  screen reader pauses between facts and the text copies as a list. The spacing is a logical
+  screen reader pauses between facts and the text copies as a list. The separator
+  has a `position: relative` span of its own, so it stays in its line and never gives the pane around
+  a long page a second scrollbar. The item itself isn't positioned, or its text would lie over the
+  link that covers a whole row (`web/e2e/details.browser.tsx`). The spacing is a logical
   `gap`, so a right-to-left language reads the facts from the right. A title or a native `<option>`
   can't hold markup: write it as a sentence or with a colon. The
   one exception is the command palette's key list ("↑↓ to move · Enter to open"), which is a list

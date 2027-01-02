@@ -19,7 +19,11 @@ export function Details({ items, className, children }: DetailsProps) {
       {Children.map(shown, (item, i) => (
         <span className="ui-details-item">
           {item}
-          {i < last && <VisuallyHidden>{t('common.detailsSeparator')}</VisuallyHidden>}
+          {i < last && (
+            <span className="ui-details-separator">
+              <VisuallyHidden>{t('common.detailsSeparator')}</VisuallyHidden>
+            </span>
+          )}
         </span>
       ))}
     </span>
