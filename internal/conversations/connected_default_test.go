@@ -67,6 +67,9 @@ func TestAServiceThePolicyRefusesIsNotReplacedByTheFreeModels(t *testing.T) {
 	if len(e.rt.created) != created {
 		t.Fatal("a refused start made a conversation")
 	}
+	if shown, err := e.svc.ChatPreferences(t.Context(), ws, owner.id); err != nil || shown.Effective.Model != nil {
+		t.Fatalf("the chat box shows %+v, %v, want no model", shown.Effective.Model, err)
+	}
 
 	own := providers.Choice{Provider: fmt.Sprintf("u%d-own", owner.id), Scope: providers.ScopeUser, Models: []providers.ModelChoice{{ID: "m"}}}
 	e.offers(freeChoice, own)
