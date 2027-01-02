@@ -537,3 +537,52 @@ echo "$part" >> "$RUNNER_TEMP/calls"
 		}
 	}
 }
+
+func TestASkippedTestOfTheOfficialGalleryFailsItsJob(t *testing.T) {
+	t.Parallel()
+	const script = ".github/scripts/gallery-tests.sh"
+	steps := strings.Join(workflowJobLines(t, ".github/workflows/ci.yml", "go-rest"), "\n")
+	if !strings.Contains(steps, "        run: "+script+" go-test.json") {
+		t.Error("the go-rest job doesn't ask whether the gallery's tests ran")
+	}
+	repo := t.TempDir()
+	source := "package x\n\nfunc TestOfficialOne(t *testing.T) {}\n\nfunc TestContractSkillTwo(t *testing.T) {}\n"
+	if err := os.WriteFile(filepath.Join(repo, "x_test.go"), []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "x_test.go"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	path, err := filepath.Abs(filepath.Join("..", "..", script))
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := func(action, name string) string {
+		return `{"Action":"` + action + `","Package":"x","Test":"` + name + `"}` + "\n"
+	}
+	one, two := line("pass", "TestOfficialOne"), line("pass", "TestContractSkillTwo")
+	for name, c := range map[string]struct {
+		results string
+		passes  bool
+	}{
+		"both ran":            {one + two, true},
+		"one was skipped":     {one + line("skip", "TestContractSkillTwo"), false},
+		"a part was skipped":  {one + line("skip", "TestContractSkillTwo/part") + two, false},
+		"one is missing":      {one, false},
+		"one failed":          {one + line("fail", "TestContractSkillTwo"), false},
+		"another was skipped": {one + two + line("skip", "TestOther"), true},
+	} {
+		results := filepath.Join(repo, strings.ReplaceAll(name, " ", "-")+".json")
+		if err := os.WriteFile(results, []byte(c.results), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", path, results)
+		cmd.Dir = repo
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != c.passes {
+			t.Errorf("%s: passes = %v, want %v\n%s", name, err == nil, c.passes, out)
+		}
+	}
+}

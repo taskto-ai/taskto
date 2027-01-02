@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -77,5 +78,29 @@ func TestAPasswordsFileWithoutPasswordsIsRefused(t *testing.T) {
 		if _, err := readPasswords(name, demoCompany(t)); err == nil || strings.Contains(err.Error(), content+"\"") {
 			t.Errorf("%s: %v", content, err)
 		}
+	}
+}
+
+func TestTheDemoNeedsItsGalleryBeforeMakingPasswords(t *testing.T) {
+	dir := t.TempDir()
+	passwords := filepath.Join(dir, "passwords.json")
+	args := []string{"-repo", "../..", "-url", "http://127.0.0.1", "-passwords", passwords}
+	t.Setenv("TASKTO_GALLERY_SOURCE", "")
+	if err := run(t.Context(), args, io.Discard); err == nil || !strings.Contains(err.Error(), "TASKTO_GALLERY_SOURCE") {
+		t.Fatalf("no checkout: %v", err)
+	}
+	t.Setenv("TASKTO_GALLERY_SOURCE", dir)
+	if err := run(t.Context(), args, io.Discard); err == nil || !strings.Contains(err.Error(), "manifest.json") {
+		t.Fatalf("missing manifest: %v", err)
+	}
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(other, "manifest.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t.Context(), append(args, "-gallery", other), io.Discard); err == nil || !strings.Contains(err.Error(), "has no skill") {
+		t.Fatalf("incomplete gallery given by flag: %v", err)
+	}
+	if _, err := os.Stat(passwords); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("password file after a missing gallery: %v", err)
 	}
 }

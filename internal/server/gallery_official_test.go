@@ -28,11 +28,36 @@ type officialGallery struct {
 	manifest map[string]any
 }
 
+func officialGallerySource(t *testing.T) string {
+	t.Helper()
+	source := os.Getenv("TASKTO_GALLERY_SOURCE")
+	if source == "" {
+		t.Skip("TASKTO_GALLERY_SOURCE names no checkout of the official gallery's repository")
+	}
+	return source
+}
+
 func newOfficialGallery(t *testing.T) *officialGallery {
 	t.Helper()
+	source := officialGallerySource(t)
 	g := &officialGallery{feed: newGalleryFeed(t), dir: t.TempDir()}
-	if err := os.CopyFS(g.dir, os.DirFS("../../gallery")); err != nil {
-		t.Fatal(err)
+	for _, part := range []string{"manifest.json", "apps", "skills"} {
+		from := filepath.Join(source, part)
+		info, err := os.Stat(from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.IsDir() {
+			err = os.CopyFS(filepath.Join(g.dir, part), os.DirFS(from))
+		} else {
+			var raw []byte
+			if raw, err = os.ReadFile(from); err == nil {
+				err = os.WriteFile(filepath.Join(g.dir, part), raw, 0o600)
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	raw, err := os.ReadFile(filepath.Join(g.dir, "manifest.json"))
 	if err != nil {

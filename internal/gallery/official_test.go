@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -12,11 +13,18 @@ import (
 	"time"
 )
 
-const officialSource = "../../gallery"
+func officialSource(t *testing.T) string {
+	t.Helper()
+	dir := os.Getenv("TASKTO_GALLERY_SOURCE")
+	if dir == "" {
+		t.Skip("TASKTO_GALLERY_SOURCE names no checkout of the official gallery's repository")
+	}
+	return dir
+}
 
 func officialManifest(t *testing.T) (*os.Root, manifest) {
 	t.Helper()
-	dir, err := os.OpenRoot(officialSource)
+	dir, err := os.OpenRoot(officialSource(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +40,7 @@ func officialManifest(t *testing.T) (*os.Root, manifest) {
 	return dir, m
 }
 
-func TestOfficialCatalogIsBuiltFromItsSourceAndUnsigned(t *testing.T) {
+func TestOfficialCatalogIsBuiltFromItsSource(t *testing.T) {
 	dir, m := officialManifest(t)
 	published, err := time.Parse(time.RFC3339, m.PublishedAt)
 	if err != nil {
@@ -45,9 +53,6 @@ func TestOfficialCatalogIsBuiltFromItsSourceAndUnsigned(t *testing.T) {
 	if err := CheckBuild(dir, raw); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dir.Stat(catalogFile + ".sig"); !os.IsNotExist(err) {
-		t.Fatalf("a signature is in the source: %v", err)
-	}
 	listed := []string{}
 	for _, a := range m.Apps {
 		listed = append(listed, fmt.Sprintf("%s-%d.json", a.ID, a.Version))
@@ -56,7 +61,7 @@ func TestOfficialCatalogIsBuiltFromItsSourceAndUnsigned(t *testing.T) {
 		listed = append(listed, fmt.Sprintf("%s-%d.md", s.ID, s.Version))
 	}
 	for _, folder := range []string{"apps", "skills"} {
-		files, err := os.ReadDir(officialSource + "/" + folder)
+		files, err := os.ReadDir(filepath.Join(officialSource(t), folder))
 		if err != nil {
 			t.Fatal(err)
 		}

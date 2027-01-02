@@ -35,7 +35,8 @@ func main() {
 func run(ctx context.Context, args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("taskto-demo", flag.ContinueOnError)
 	url := flags.String("url", "", "address of the server, such as https://taskto.example.com")
-	repo := flags.String("repo", ".", "the TaskTo repository, which has demo/ and gallery/")
+	repo := flags.String("repo", ".", "the TaskTo repository, which has demo/")
+	gallery := flags.String("gallery", os.Getenv("TASKTO_GALLERY_SOURCE"), "checkout of taskto-ai/gallery (defaults to TASKTO_GALLERY_SOURCE)")
 	passwords := flags.String("passwords", "", "file with the passwords of the demo's people; made if it isn't there")
 	setup := flags.String("setup-token-file", "", "file with the setup token of a server nobody has set up yet")
 	invite := flags.String("invite-file", "", "file with the presenter's invitation link to a new, empty workspace")
@@ -58,9 +59,16 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if *gallery == "" {
+		return errors.New("set -gallery or TASKTO_GALLERY_SOURCE to a checkout of taskto-ai/gallery")
+	}
+	entries, err := company.ReadGallery(os.DirFS(*gallery))
+	if err != nil {
+		return fmt.Errorf("gallery %s: %w", *gallery, err)
+	}
 	opts := democompany.Options{
 		Base: *url, Today: day, RemoveInviter: *remove, Progress: out,
-		Gallery: os.DirFS(filepath.Join(*repo, "gallery")),
+		Gallery: entries,
 	}
 	if opts.SetupToken, err = readSecret(*setup); err != nil {
 		return err

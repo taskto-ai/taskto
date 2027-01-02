@@ -47,7 +47,7 @@ func newDemoServer(t *testing.T) *demoServer {
 	web := httptest.NewServer(s.h)
 	t.Cleanup(web.Close)
 	return &demoServer{stack: s, url: web.URL, company: company, opts: democompany.Options{
-		Base: web.URL, Today: time.Now(), Passwords: passwords, Gallery: os.DirFS("../../gallery"), Progress: io.Discard,
+		Base: web.URL, Today: time.Now(), Passwords: passwords, Progress: io.Discard,
 	}}
 }
 
@@ -101,8 +101,20 @@ func (d *demoServer) spaces(cookie string, workspace int64) map[string]int64 {
 	return found
 }
 
-func TestTheDemoCompanyFillsANewWorkspaceAndNothingElse(t *testing.T) {
+func newDemoWithGallery(t *testing.T) *demoServer {
+	t.Helper()
+	source := officialGallerySource(t)
 	d := newDemoServer(t)
+	entries, err := d.company.ReadGallery(os.DirFS(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.opts.Gallery = entries
+	return d
+}
+
+func TestOfficialGalleryDemoFillsANewWorkspaceAndNothingElse(t *testing.T) {
+	d := newDemoWithGallery(t)
 	before := d.spaces(d.alice.cookie, d.one)
 	workspace, invite := d.workspace(d.company.Name)
 	d.opts.Invite, d.opts.RemoveInviter = invite, true
@@ -159,8 +171,8 @@ func TestTheDemoCompanyFillsANewWorkspaceAndNothingElse(t *testing.T) {
 	}
 }
 
-func TestTheDemoCompanyStartsFreshBesideTheOldOne(t *testing.T) {
-	d := newDemoServer(t)
+func TestOfficialGalleryDemoStartsFreshBesideTheOldOne(t *testing.T) {
+	d := newDemoWithGallery(t)
 	first, invite := d.workspace(d.company.Name)
 	d.opts.Invite = invite
 	if _, err := democompany.Load(t.Context(), d.company, d.opts); err != nil {

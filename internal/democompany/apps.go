@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"slices"
 	"time"
@@ -74,16 +73,12 @@ func (l *loader) install(ctx context.Context, s Space, a App, installer *member)
 		address := fmt.Sprintf("%s/app-templates/%s/install", l.space(s.Key), a.Template)
 		return made, nil, installer.client.call(ctx, "install", http.MethodPost, address, body, &made)
 	}
-	var file galleryFile
-	raw, err := fs.ReadFile(l.opts.Gallery, "apps/"+a.Gallery+".json")
-	if err != nil {
-		return made, nil, err
-	}
-	if err := json.Unmarshal(raw, &file); err != nil {
-		return made, nil, err
+	file, ok := l.opts.Gallery.apps[a.Gallery]
+	if !ok {
+		return made, nil, fmt.Errorf("no gallery app %q", a.Gallery)
 	}
 	body := map[string]any{"name": file.Name, "definition": file.Definition}
-	err = installer.client.call(ctx, "create", http.MethodPost, l.space(s.Key)+"/apps", body, &made)
+	err := installer.client.call(ctx, "create", http.MethodPost, l.space(s.Key)+"/apps", body, &made)
 	return made, []grant{{UserID: &installer.id, Roles: file.Roles.Installer}, {Roles: file.Roles.Members}}, err
 }
 

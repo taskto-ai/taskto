@@ -193,3 +193,24 @@ func TestTheLoaderUsesNoServerPackage(t *testing.T) {
 		}
 	}
 }
+
+func TestTheDemoReadsEveryGalleryFileItNeeds(t *testing.T) {
+	c := Company{Skills: []string{"reply"}, Spaces: []Space{{Apps: []App{{Gallery: "quotes-1"}, {Template: "calendar"}}}}}
+	source := fstest.MapFS{
+		"manifest.json":      {Data: []byte(`{"skills":[{"id":"reply","version":2}]}`)},
+		"skills/reply-2.md":  {Data: []byte("Write a reply.")},
+		"apps/quotes-1.json": {Data: []byte(`{"name":"Quotes","definition":{}}`)},
+	}
+	g, err := c.ReadGallery(source)
+	if err != nil || len(g.skills) != 1 || g.skills[0].text != "Write a reply." || g.apps["quotes-1"].Name != "Quotes" {
+		t.Fatalf("gallery: %v, %v", g, err)
+	}
+	for _, name := range []string{"skills/reply-2.md", "apps/quotes-1.json"} {
+		file := source[name]
+		delete(source, name)
+		if _, err := c.ReadGallery(source); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("missing %s: %v", name, err)
+		}
+		source[name] = file
+	}
+}

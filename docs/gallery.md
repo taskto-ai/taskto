@@ -8,6 +8,52 @@ the signature holds and it is not older than what it already has, and keeps it.
 What this page describes is the catalog and what the server does with it, and the routes that
 show it. Members can install gallery skills as editable copies.
 
+## The official gallery
+
+TaskTo's own apps and skills, in English and Brazilian Portuguese, are in
+[taskto-ai/gallery](https://github.com/taskto-ai/gallery). Its address is
+`https://gallery.taskto.ai/`.
+
+No server uses it unless its operator turns it on. To do that, in **Server admin →
+Network access**, edit the app gallery and fill in:
+
+- the address, `https://gallery.taskto.ai/`;
+- its two public keys, separated by a comma. Take them from below and compare them with the
+  gallery repository's
+  [`public-keys.txt`](https://github.com/taskto-ai/gallery/blob/main/public-keys.txt);
+- the egress policy `public`, or leave it empty, which means the same.
+
+**The public keys**, the one that signs now first:
+
+```text
+uRkLQ1lirZTOOzBmVHZ95Vq8BFZwGlwzmxogE5USu7c=
+5ytCloDchoIX5/mcGkosNICc9LQ/ogfEHqlvNOy+JYo=
+```
+
+They are in two repositories on purpose, so that someone who can change
+only the gallery's can't hand you a key of their own. If the two places differ, or one has no keys,
+don't turn the gallery on. A server that already has it on trusts only the keys its operator typed in,
+whatever either place says later. The two keys are meant to stay as they are: the gallery's own checks
+refuse any change of its list, and either may sign. They are replaced only if a private
+key was exposed or both were lost. This page then says so, and every operator has to put in the new ones.
+
+The private keys are not kept offline. They are encrypted in the project's secret store, never on GitHub,
+and the project's agents sign and renew the catalog on one machine. The gallery's README says
+[what that protects against and what it doesn't](https://github.com/taskto-ai/gallery#what-protects-the-keys-and-what-doesnt).
+
+Your password is asked again, and the server checks the catalog before it saves. Restart the server to
+apply it. On the host, set `TASKTO_APP_GALLERY_URL` and `TASKTO_APP_GALLERY_KEY` instead
+([install](install.md)).
+
+To turn it off, choose **Turn the gallery off** in the same place and restart the server, or remove the
+variables from the host. The server then makes no more requests to the gallery and lists none of its
+entries. Apps and skills already installed stay and keep working, with no more updates.
+
+Use the address and keys exactly as given. An installed app or skill is tied to the address and to the
+one key that signed the catalog it came from. If the gallery starts signing with its second key, a
+server that lists both keys goes on listing and installing entries, but the copies installed before
+get no more updates. They keep working, and have to be installed again to get updates.
+
 ## Voting in a workspace
 
 Under **Templates → App gallery**, select **Vote** to recommend an app in this workspace.
@@ -64,13 +110,12 @@ floor. To turn the gallery off, clear the address, the keys and the policy in on
 
 ## Building an unsigned catalog
 
-Keep the source in a separate, reviewed repository, for example `taskto-ai/gallery`.
+Keep the source in a separate, reviewed repository, as the official gallery does in
+[taskto-ai/gallery](https://github.com/taskto-ai/gallery). Its README has the steps for making
+the keys, signing and renewing, and its scripts can serve another gallery as an example.
 Publish just the versioned files, catalog and signature on a static HTTPS host.
 Change them together by switching the published directory atomically. Keep the URL
 stable across renewals. No server points there by default.
-
-The source of the official entries is in [`gallery/`](../gallery/README.md) until that repository
-exists. Its catalog is unsigned and unpublished.
 
 Start from the [example repository](../internal/gallery/testdata/repository/manifest.json).
 Use short release windows in production and renew before expiry. Give each language
@@ -79,22 +124,24 @@ metadata and content. Versions and updates follow that id. List every release fi
 in the manifest. App labels come from the templates. The manifest supplies the
 skill labels. Keep the order and timestamps fixed for a byte-identical rebuild.
 
-From this checkout, with the last published catalog saved outside the source tree,
-run the following commands. For the initial publication only, replace
+From this checkout, with the gallery's source in `../gallery` and the last published catalog saved
+outside it, run the following commands. For the initial publication only, replace
 `-previous last.json` with `-first`.
 
 ```sh
 go build -o bin/taskto-gallery ./cmd/taskto-gallery
-bin/taskto-gallery -dir gallery -previous last.json >gallery/catalog.new &&
-  mv gallery/catalog.new gallery/catalog.json
-bin/taskto-gallery -dir gallery -previous last.json -check
+bin/taskto-gallery -dir ../gallery -previous last.json >../gallery/catalog.new &&
+  mv ../gallery/catalog.new ../gallery/catalog.json
+bin/taskto-gallery -dir ../gallery -previous last.json -check
 ```
 
 In the catalog repository's CI, run the check against a trusted copy of the previous
 release. It requires a larger sequence, checks the server formats and compares the
 whole generated file, including every size and SHA-256. The server repository's Go
 tests also rebuild the example, install both entries and rehearse renewal and key
-rotation with temporary keys. CI never needs the signing key. Recheck the release
+rotation with temporary keys. With `TASKTO_GALLERY_SOURCE` naming a checkout of the official
+gallery's repository, as in CI, they also install and use each of its entries and load the
+[demo company](demo-company.md). Without it those tests are skipped. CI never needs the signing key. Recheck the release
 offline, then sign the exact bytes using the instructions below. For a renewal,
 advance the sequence and dates even when all entry versions stay the same.
 
@@ -225,8 +272,10 @@ openssl pkeyutl -sign -rawin -inkey gallery.key -in catalog.json | base64 -w0 > 
 ```
 
 The second command prints the public key the operators put in `app_gallery_key`. Keep `gallery.key`
-offline. To change the key, publish catalogs that operators verify with both keys for a while:
-they list the old and the new key, then drop the old one.
+offline. To change the key, have operators list the old and the new key, sign with the new one, then
+have them drop the old one. The catalog keeps working through the change, but apps and skills
+installed under the old key get no more updates, even while both keys are listed: each is tied to the
+key that signed it. They have to be installed again.
 
 ## Local app review
 
