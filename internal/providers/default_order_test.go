@@ -2,7 +2,6 @@ package providers
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -116,46 +115,32 @@ func (e *env) secondWorkspace(c *client) int64 {
 	return id
 }
 
-func TestAWorkspaceServiceThePolicyRefusesNeverLeavesTheFreeModelsAsTheDefault(t *testing.T) {
+func TestTheFreeModelsThePolicyKeepsAreTheDefaultWhenItLeavesTheServiceOut(t *testing.T) {
 	e := newEnv(t)
 	owner, ws := e.setup()
 	e.modelsFeed("", openCodeFirst)
-	via := map[string]Via{"cli-opencode": ViaFreeModels, "cli-claude": "unready"}
-	e.api.SetReadiness(readyVia(via))
-	refused := ""
+	e.api.SetReadiness(readyVia(map[string]Via{"cli-opencode": ViaFreeModels, "cli-claude": ViaSharedAccount}))
+	team := decode[Account](t, owner.do(http.MethodPost, wsPath(ws, "providers"), account("team", localURL, nil))).Provider
+	var kept []string
 	e.api.SetFilter(func(_ context.Context, _, _ int64, choices []Choice) ([]Choice, error) {
-		return slices.DeleteFunc(choices, func(c Choice) bool { return c.Provider == refused }), nil
+		return slices.DeleteFunc(choices, func(c Choice) bool { return !slices.Contains(kept, c.Provider) }), nil
 	})
-	own := decode[Account](t, owner.do(http.MethodPost, "/api/me/providers", account("mine", localURL, nil)))
-	refused = own.Provider
-	if got := e.defaultFor(owner, ws); got != "cli-opencode" {
-		t.Fatalf("with a refused personal service the default is %q, want the free models as before", got)
+	for _, c := range []struct {
+		kept  []string
+		want  string
+		reach Reach
+	}{
+		{[]string{"cli-opencode", "cli-claude", team}, "cli-claude", ReachConnected},
+		{[]string{"cli-opencode", team}, team, ReachConnected},
+		{[]string{"cli-opencode"}, "cli-opencode", ReachFreeModels},
+		{nil, "", ReachNone},
+	} {
+		kept = c.kept
+		if got := e.defaultFor(owner, ws); got != c.want {
+			t.Errorf("with %v kept the default is %q, want %q", c.kept, got, c.want)
+		}
+		if reach, err := e.api.Reach(t.Context(), ws, owner.id); err != nil || reach != c.reach {
+			t.Errorf("with %v kept the reach is %s, %v, want %s", c.kept, reach, err, c.reach)
+		}
 	}
-	if reach, err := e.api.Reach(t.Context(), ws, owner.id); err != nil || reach != ReachFreeModels {
-		t.Fatalf("reach = %s, %v", reach, err)
-	}
-	expect(t, owner.do(http.MethodDelete, fmt.Sprintf("/api/me/providers/%d", own.ID), nil), http.StatusNoContent)
-
-	refused = decode[Account](t, owner.do(http.MethodPost, wsPath(ws, "providers"), account("team", localURL, nil))).Provider
-	if got := e.defaultFor(owner, ws); got != "" {
-		t.Fatalf("with the workspace's service refused the default is %q, want none", got)
-	}
-	if reach, err := e.api.Reach(t.Context(), ws, owner.id); err != nil || reach != ReachNone {
-		t.Fatalf("reach = %s, %v: chats don't start on the free models here", reach, err)
-	}
-
-	via["cli-claude"], refused = ViaSharedAccount, "cli-claude"
-	expect(t, owner.do(http.MethodDelete, wsPath(ws, fmt.Sprintf("providers/%d", e.onlyAccount())), nil), http.StatusNoContent)
-	if got := e.defaultFor(owner, ws); got != "" {
-		t.Fatalf("with the workspace's shared account refused the default is %q, want none", got)
-	}
-}
-
-func (e *env) onlyAccount() int64 {
-	e.t.Helper()
-	var id int64
-	if err := e.db.QueryRow(`SELECT id FROM provider_accounts`).Scan(&id); err != nil {
-		e.t.Fatal(err)
-	}
-	return id
 }

@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/chatprefs"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/usage"
 )
@@ -53,28 +53,47 @@ func TestAPersonsSavedDefaultWinsOverTheConnectedService(t *testing.T) {
 	}
 }
 
-func TestAServiceThePolicyRefusesIsNotReplacedByTheFreeModels(t *testing.T) {
+func TestTheFreeModelsReplaceARefusedServiceOnlyWhenThePolicyNamesThem(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
 	e.offers(freeChoice, teamChoice(ws))
-	e.allowOnly(ws, owner.id, "cli-opencode/default")
-	created := len(e.rt.created)
-	wantDenied(t, decode[map[string]any](t, owner.expect(http.StatusForbidden, http.MethodPost, path(ws, ""), map[string]any{})), "model_not_allowed")
-	_, err := e.svc.Start(context.Background(), Start{Workspace: ws, User: owner.id, Origin: Origin{Kind: "app", Key: "app:1"}, Title: "T", Prompt: "go"})
-	if _, denied := agentpolicy.AsDenied(err); !denied {
-		t.Fatalf("an app's start = %v, want the policy's refusal", err)
+	start := func(key string) (Started, error) {
+		return e.svc.Start(context.Background(), Start{Workspace: ws, User: owner.id, Origin: Origin{Kind: "app", Key: key}, Title: "T", Prompt: "go"})
 	}
-	if len(e.rt.created) != created {
-		t.Fatal("a refused start made a conversation")
-	}
-	if shown, err := e.svc.ChatPreferences(t.Context(), ws, owner.id); err != nil || shown.Effective.Model != nil {
-		t.Fatalf("the chat box shows %+v, %v, want no model", shown.Effective.Model, err)
+	shown := func() *chatprefs.Model {
+		prefs, err := e.svc.ChatPreferences(t.Context(), ws, owner.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return prefs.Effective.Model
 	}
 
-	own := providers.Choice{Provider: fmt.Sprintf("u%d-own", owner.id), Scope: providers.ScopeUser, Models: []providers.ModelChoice{{ID: "m"}}}
-	e.offers(freeChoice, own)
+	e.allowOnly(ws, owner.id, "gateway/large")
+	created := len(e.rt.created)
+	wantDenied(t, decode[map[string]any](t, owner.expect(http.StatusForbidden, http.MethodPost, path(ws, ""), map[string]any{})), "model_not_allowed")
+	if _, err := start("app:1"); !isPolicyDenied(err) {
+		t.Fatalf("an app's start = %v, want the policy's refusal", err)
+	}
+	if len(e.rt.created) != created || shown() != nil {
+		t.Fatalf("a refused start made a conversation, or the chat box shows %+v", shown())
+	}
+
+	e.allowOnly(ws, owner.id, "cli-opencode/default")
 	if got := e.modelOf(owner.create(ws, nil)); got.Provider != "cli-opencode" {
-		t.Fatalf("with only a refused personal service the chat is on %+v, want the free models as before", got)
+		t.Fatalf("with the free models named a chat is on %+v", got)
+	}
+	started, err := start("app:2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.rt.models[started.Conversation.agentID]; got.Provider != "cli-opencode" {
+		t.Fatalf("with the free models named an app's start is on %+v", got)
+	}
+	if got := shown(); got == nil || got.Provider != "cli-opencode" {
+		t.Fatalf("with the free models named the chat box shows %+v", got)
+	}
+	if got, err := e.svc.assistantDefault(t.Context(), ws, owner.id); !isPolicyDenied(err) {
+		t.Fatalf("an assistant gets %+v, %v, want the refusal and no coding agent", got, err)
 	}
 }
 

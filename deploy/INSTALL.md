@@ -882,8 +882,9 @@ agent or add a shared account for one.
 
 **Once a service is connected for the workspace**, every member's new chats start on it instead, and it is
 what they cost. A chat that exists keeps its model, and so does a person who chose the free models as their own default. The
-whole order is in [api.md](../docs/api.md#the-default-model). If the agent policy or a spending cap refuses the
-connected service, new chats are refused; they don't go back to the free models.
+whole order is in [api.md](../docs/api.md#the-default-model). If the agent policy's model list leaves
+the connected service out, new chats go back to the free models only when the list names them; otherwise they are refused. Over
+a spending cap, messages are refused and the chat stays on the service.
 
 **What is sent there**, for each message in such a chat:
 

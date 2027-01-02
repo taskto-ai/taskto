@@ -1020,13 +1020,6 @@ func (s *Service) readCatalogDefault(ctx context.Context, workspace, user int64,
 	if err != nil {
 		return nil, err
 	}
-	if providers.StartsOnFreeModels(allowed) {
-		if refused := providers.RefusedOfWorkspace(choices, allowed); len(refused) > 0 {
-			if _, err := s.permittedChoices(ctx, user, workspace, refused); err != nil {
-				return nil, err
-			}
-		}
-	}
 	return providers.DefaultOf(allowed), nil
 }
 

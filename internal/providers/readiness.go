@@ -50,8 +50,6 @@ type ModelsReply struct {
 	Default   *DefaultModel `json:"default"`
 
 	PolicyLeavesNone bool `json:"policy_leaves_none"`
-
-	reach Reach
 }
 
 type Filter func(ctx context.Context, workspace, user int64, choices []Choice) ([]Choice, error)
@@ -65,35 +63,13 @@ func (s *Service) Models(ctx context.Context, workspace, user int64) (ModelsRepl
 	if err != nil {
 		return ModelsReply{}, err
 	}
-	offered, err := s.judge(ctx, workspace, user, choices)
-	if err != nil {
-		return ModelsReply{}, err
-	}
-	kept := offered
+	offered := countModels(choices)
 	if s.filter != nil {
-		if kept, err = s.filter(ctx, workspace, user, slices.Clone(offered)); err != nil {
+		if choices, err = s.filter(ctx, workspace, user, choices); err != nil {
 			return ModelsReply{}, err
 		}
-		for i, c := range kept {
-			if c.Scope != ScopeComputer {
-				kept[i].State, kept[i].Reason = rollUp(c)
-			}
-		}
 	}
-	runnable := RunnableOf(kept)
-	first := firstOf(runnable)
-	if first != nil && first.Via == ViaFreeModels && len(RefusedOfWorkspace(RunnableOf(offered), runnable)) > 0 {
-		first = nil
-	}
-	return ModelsReply{
-		Providers:        kept,
-		Default:          first.defaultModel(),
-		PolicyLeavesNone: countModels(kept) < countModels(offered) && len(runnable) == 0,
-		reach:            reachOf(runnable, first),
-	}, nil
-}
-
-func (s *Service) judge(ctx context.Context, workspace, user int64, choices []Choice) ([]Choice, error) {
+	refused := countModels(choices) < offered
 	var cli []Choice
 	for _, c := range choices {
 		if c.Scope == ScopeCLI {
@@ -101,9 +77,8 @@ func (s *Service) judge(ctx context.Context, workspace, user int64, choices []Ch
 		}
 	}
 	if len(cli) > 0 {
-		var err error
 		if cli, err = s.judgeCLI(ctx, workspace, user, cli); err != nil {
-			return nil, err
+			return ModelsReply{}, err
 		}
 	}
 	next := 0
@@ -114,7 +89,12 @@ func (s *Service) judge(ctx context.Context, workspace, user int64, choices []Ch
 			choices[i] = Judge(c)
 		}
 	}
-	return choices, nil
+	runnable := RunnableOf(choices)
+	return ModelsReply{
+		Providers:        choices,
+		Default:          DefaultOf(runnable),
+		PolicyLeavesNone: refused && len(runnable) == 0,
+	}, nil
 }
 
 type Reach string
@@ -125,11 +105,11 @@ const (
 	ReachConnected  Reach = "connected"
 )
 
-func reachOf(runnable []Choice, first *Choice) Reach {
+func reachOf(runnable []Choice) Reach {
 	if slices.ContainsFunc(runnable, func(c Choice) bool { return c.Via != ViaFreeModels }) {
 		return ReachConnected
 	}
-	if first != nil {
+	if len(runnable) > 0 {
 		return ReachFreeModels
 	}
 	return ReachNone
@@ -148,7 +128,7 @@ func (s *Service) Reach(ctx context.Context, workspace, user int64) (Reach, erro
 	if err != nil {
 		return ReachNone, err
 	}
-	return reply.reach, nil
+	return reachOf(RunnableOf(reply.Providers)), nil
 }
 
 func (s *Service) judgeCLI(ctx context.Context, workspace, user int64, choices []Choice) ([]Choice, error) {
@@ -252,40 +232,13 @@ func rankOf(c Choice) int {
 
 func OffersFirst(c Choice) bool { return rankOf(c) == rankFirst }
 
-func firstOf(choices []Choice) *Choice {
+func DefaultOf(choices []Choice) *DefaultModel {
 	best := rankNever
-	var first *Choice
-	for i, c := range choices {
+	var first *DefaultModel
+	for _, c := range choices {
 		if rank := rankOf(c); rank < best {
-			best, first = rank, &choices[i]
+			best, first = rank, &DefaultModel{Provider: c.Provider, ModelID: c.Models[0].ID}
 		}
 	}
 	return first
-}
-
-func (c *Choice) defaultModel() *DefaultModel {
-	if c == nil {
-		return nil
-	}
-	return &DefaultModel{Provider: c.Provider, ModelID: c.Models[0].ID}
-}
-
-func DefaultOf(choices []Choice) *DefaultModel { return firstOf(choices).defaultModel() }
-
-func StartsOnFreeModels(choices []Choice) bool {
-	first := firstOf(choices)
-	return first != nil && first.Via == ViaFreeModels
-}
-
-func RefusedOfWorkspace(offered, permitted []Choice) []Choice {
-	var refused []Choice
-	for _, c := range offered {
-		if len(c.Models) == 0 || c.Scope != ScopeWorkspace && c.Via != ViaSharedAccount {
-			continue
-		}
-		if !slices.ContainsFunc(permitted, func(p Choice) bool { return p.Provider == c.Provider && len(p.Models) > 0 }) {
-			refused = append(refused, c)
-		}
-	}
-	return refused
 }

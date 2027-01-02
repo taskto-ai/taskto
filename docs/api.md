@@ -8261,9 +8261,11 @@ starts on the first model of the first choice in this order that is `ready` and 
 4. OpenCode's free models, an outside service that answers without anyone connecting it;
 5. Antigravity, which can't run until its conversation allows everything.
 
-- **The free models are for when nothing is connected.** When the policy refuses every model of a service or a shared account that
-  the workspace connected, and only the free models are left, there is no default: creating the chat is `403
-  agent_policy_model_denied`. A personal service the policy refuses counts as not connected in that workspace.
+- **A refused service is replaced by the free models only when the policy names them.** Only a list of allowed models refuses a
+  service or a shared account that the workspace connected. When the list names OpenCode's free models
+  (`cli-opencode/default`) and not the service, chats start on the free models, as the admin chose. When it names
+  neither, there is no default: creating the chat is `403 agent_policy_model_denied`. A personal service the
+  policy refuses counts as not connected in that workspace.
 - The [spending cap](budgets.md) isn't asked here: a chat on a service over the cap is created there and its
   message is refused, never moved.
 - The `listed` models of an account are never the default, and neither is a model on a computer.
@@ -11099,7 +11101,7 @@ workspace_not_found` for someone outside the workspace.
 ```
 
 `state` is `done`, `todo` or `skipped`; a step that is done is `done` even if it was skipped.
-`free_models` is `true` when nothing is connected and new chats start on OpenCode's free models: the web app
+`free_models` is `true` when nothing connected can be used, or the policy allows only the free models, and new chats start on OpenCode's free models: the web app
 then says on the `provider` step that chats are ready on them and that they are an outside service.
 `complete` is true when every step that isn't `optional` is `done` or `skipped`. The web app shows
 the checklist, and offers to bring it back after it was dismissed, while it isn't `complete` or an
