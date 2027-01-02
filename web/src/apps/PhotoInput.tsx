@@ -269,11 +269,13 @@ export function PhotoStrip({
   ids,
   label,
   local,
+  signature = false,
 }: {
   base: string
   ids: string[]
   label?: string
   local?: LocalPhotos
+  signature?: boolean
 }) {
   const t = useT()
   if (local) ids = ids.filter((id) => local.url(id) !== undefined)
@@ -282,7 +284,7 @@ export function PhotoStrip({
     <figure className="ui-photos" aria-label={label ?? t('apps.photos.label')}>
       <ul className="ui-photo-grid">
         {ids.map((id, i) => (
-          <li key={id} className="ui-photo">
+          <li key={id} className={signature ? 'ui-photo-signature' : 'ui-photo'}>
             <a
               className="ui-capture-link"
               href={local ? local.url(id) : photoUrl(base, id)}
@@ -291,6 +293,7 @@ export function PhotoStrip({
               aria-label={t('apps.photos.openN', { n: i + 1, total: ids.length })}
             >
               <img
+                className={signature ? 'ui-signature-image' : undefined}
                 src={local ? local.url(id) : thumbnailUrl(base, id)}
                 alt={t('apps.photos.photoN', { n: i + 1, total: ids.length })}
                 loading="lazy"

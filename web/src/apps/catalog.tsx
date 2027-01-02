@@ -245,7 +245,13 @@ const PhotosApi = {
 const Photos = createComponentImplementation(PhotosApi, ({ props }) => {
   const files = useAppFiles()
   return files ? (
-    <PhotoStrip base={files.base} ids={photoIds(props.value)} label={props.label} local={files.local} />
+    <PhotoStrip
+      base={files.base}
+      ids={photoIds(props.value)}
+      label={props.label}
+      local={files.local}
+      signature={typeof props.value === 'string'}
+    />
   ) : null
 })
 

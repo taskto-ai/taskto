@@ -15,6 +15,7 @@ import { type T, useT } from '../i18n'
 import { useMemoBy } from '../memo'
 import {
   askPlace,
+  type NavigateOptions,
   navigate,
   type Place,
   PlaceContext,
@@ -360,39 +361,40 @@ function HeldPage({
     const el = host.current
     return () => el?.remove()
   }, [])
-  const place = useMemo<Place>(
-    () =>
-      narrow
-        ? {
-            tabKey: tab,
-            id: tab.id,
-            path: tab.path,
-            navigate,
-            setTitle: (title) => {
-              if (title !== null) setTitle(tab.id, tab.path, title)
-            },
-            desk,
-          }
-        : {
-            tabKey: tab,
-            id: tab.id,
-            path: tab.path,
-            navigate: (path, opts) =>
-              focused
-                ? navigate(path, opts)
-                : askPlace(tab.id, () => {
-                    opts?.onCommit?.()
-                    change((l) => navigateTab(l, tab.id, path))
-                  }),
-            setTitle: (title) => {
-              if (title !== null) setTitle(tab.id, tab.path, title)
-            },
-            close: closable ? () => closeAndFocus(change, tab.id) : undefined,
-            pane: groupId,
-            desk,
+  const place = useMemo<Place>(() => {
+    const replaceHere = (path: string, opts?: NavigateOptions) => {
+      opts?.onCommit?.()
+      change((l) => navigateTab(l, tab.id, path))
+    }
+    return narrow
+      ? {
+          tabKey: tab,
+          id: tab.id,
+          path: tab.path,
+          navigate: (path, opts) => (opts?.replace ? replaceHere(path, opts) : navigate(path, opts)),
+          setTitle: (title) => {
+            if (title !== null) setTitle(tab.id, tab.path, title)
           },
-    [tab, focused, change, setTitle, groupId, desk, closable, narrow],
-  )
+          desk,
+        }
+      : {
+          tabKey: tab,
+          id: tab.id,
+          path: tab.path,
+          navigate: (path, opts) =>
+            opts?.replace
+              ? replaceHere(path, opts)
+              : focused
+                ? navigate(path, opts)
+                : askPlace(tab.id, () => replaceHere(path, opts)),
+          setTitle: (title) => {
+            if (title !== null) setTitle(tab.id, tab.path, title)
+          },
+          close: closable ? () => closeAndFocus(change, tab.id) : undefined,
+          pane: groupId,
+          desk,
+        }
+  }, [tab, focused, change, setTitle, groupId, desk, closable, narrow])
   const tabId = tab.id
   const side = useMemo<PlaceSide>(
     () => ({ side: tab.side, setSide: (next) => change((l) => setSide(l, tabId, next)) }),

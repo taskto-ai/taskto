@@ -66,7 +66,14 @@ function Section({ route, me, workspace, conversationNavigation }: SectionProps)
         />
       )
     case 'boards':
-      return <BoardsPage key={route.item ?? ''} workspace={route.workspace} open={route.item} />
+      return (
+        <BoardsPage
+          key={`${me.user.id}:${route.workspace}`}
+          workspace={route.workspace}
+          user={me.user.id}
+          open={route.item}
+        />
+      )
     case 'apps':
       return (
         <WorkspaceAdmin value={workspace.role === 'admin'}>
