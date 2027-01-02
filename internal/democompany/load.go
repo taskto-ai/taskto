@@ -197,7 +197,8 @@ func (l *loader) accept(ctx context.Context, client *Client, p Person, token str
 }
 
 func (l *loader) checkNew(ctx context.Context, joined workspace) error {
-	if joined.Name != l.Name {
+	nearly := joined.Name == strings.TrimSuffix(l.Name, "s")
+	if joined.Name != l.Name && !nearly {
 		return fmt.Errorf("the invitation is to another workspace: make a new one named exactly %q", l.Name)
 	}
 	if joined.Role != "admin" {
@@ -228,6 +229,9 @@ func (l *loader) checkNew(ctx context.Context, joined workspace) error {
 		if m.ID != l.presenter().id {
 			l.inviter = m.ID
 		}
+	}
+	if nearly {
+		return c.call(ctx, "correct the workspace's name", http.MethodPatch, l.base, map[string]string{"name": l.Name, "current_name": joined.Name}, nil)
 	}
 	return nil
 }

@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -241,8 +243,13 @@ func (w whenDone) Write(line []byte) (int, error) {
 
 func TestTheDemoCompanyRefusesAWorkspaceOfAnotherName(t *testing.T) {
 	d := newDemoServer(t)
-	workspace, _ := d.workspace("Someone's own")
-	d.refuses(workspace, "admin", "another workspace")
+	for _, name := range []string{"Someone's own", "Alderfrost Kitchen", strings.ToLower(d.company.Name)} {
+		workspace, _ := d.workspace(name)
+		d.refuses(workspace, "admin", "another workspace")
+		if after := d.workspaceName(workspace); after != name {
+			t.Errorf("the refused workspace %q is now named %q", name, after)
+		}
+	}
 }
 
 func TestTheDemoCompanyRefusesAWorkspaceWithSharedSpaces(t *testing.T) {
@@ -265,4 +272,40 @@ func TestTheDemoCompanyNeedsAnAdminsInvitation(t *testing.T) {
 	d := newDemoServer(t)
 	workspace, _ := d.workspace(d.company.Name)
 	d.refuses(workspace, "member", "as an admin")
+}
+
+func (d *demoServer) workspaceName(workspace int64) string {
+	d.t.Helper()
+	var name string
+	if err := d.db.QueryRowContext(d.t.Context(), "SELECT name FROM workspaces WHERE id = ?", workspace).Scan(&name); err != nil {
+		d.t.Fatal(err)
+	}
+	return name
+}
+
+func TestTheDemoCompanyCorrectsANameWithoutItsFinalLetter(t *testing.T) {
+	d := newDemoServer(t)
+	workspace, invite := d.workspace(strings.TrimSuffix(d.company.Name, "s"))
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	d.opts.Invite = invite
+	d.opts.Progress = whenDone{step: "the workspace", then: stop}
+	result, err := democompany.Load(ctx, d.company, d.opts)
+	if !errors.Is(err, context.Canceled) || result.Workspace != workspace {
+		t.Fatalf("the load = %+v %v, want it stopped after entering workspace %d", result, err, workspace)
+	}
+	if name := d.workspaceName(workspace); name != d.company.Name {
+		t.Errorf("the workspace is named %q, want %q", name, d.company.Name)
+	}
+}
+
+func TestTheDemoCompanyKeepsTheNameOfAWorkspaceItRefuses(t *testing.T) {
+	d := newDemoServer(t)
+	misspelled := strings.TrimSuffix(d.company.Name, "s")
+	workspace, _ := d.workspace(misspelled)
+	d.addSomeone(workspace)
+	d.refuses(workspace, "admin", "other members")
+	if name := d.workspaceName(workspace); name != misspelled {
+		t.Errorf("the refused workspace is now named %q, want %q", name, misspelled)
+	}
 }

@@ -25,6 +25,7 @@ or contacts the server. Choose one of the two ways in.
 **On a server that is in use**, the company gets a workspace of its own beside the others:
 
 1. Create a new workspace named exactly `Alderfrost Kitchen Services`, and leave it empty.
+   If only the final "s" is missing, the loader corrects the name once it has checked the rest.
 2. In it, invite `maya@alderfrost.example` as an **admin**, and copy the link.
 3. Save the link in a file, and run:
 
@@ -55,8 +56,8 @@ for a server on another machine.
 
 ## What the loader never does
 
-- It fills **new, empty workspaces only**. One with another name, a shared space or other members is
-  refused: nothing is added to it, and Maya, who had to join to look, leaves it again. Her account stays.
+- It fills **new, empty workspaces only**. One with another name (a missing final "s" aside),
+  a shared space or other members is refused: nothing is added to it, and Maya, who had to join to look, leaves it again. Her account stays.
 - It removes **only the person who was there when it began**, and only with `-remove-inviter`.
 - It never changes or deletes an earlier copy.
 - It sends no mail, and adds no AI service, coding agent or computer.
