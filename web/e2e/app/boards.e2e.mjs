@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, deskReady, scenario, setUp } from '../support.mjs'
+import { api, deskReady, holdReply, scenario, setUp } from '../support.mjs'
 
 scenario('a card is added to a board, moved between columns and commented on', async (s) => {
   const { page } = s
@@ -140,3 +140,33 @@ scenario(
   },
   { viewport: { width: 1600, height: 900 } },
 )
+
+scenario('a board whose reply comes after the person went back leaves them where they are, and exists', async (s) => {
+  const { page, context } = s
+  await setUp(s)
+  const { team, linked } = await teamBoard(context)
+  await page.goto('/w/1/home')
+  await page.getByRole('link', { name: 'Boards', exact: true }).click()
+  const title = (name) => page.getByRole('main').getByRole('heading', { level: 1, name, exact: true })
+  await title('Personal').waitFor()
+  await page.getByRole('button', { name: /^Switch board/ }).click()
+  await page.getByRole('menuitem', { name: 'Service', exact: true }).click()
+  await title('Service jobs').waitFor()
+  await page.getByRole('button', { name: 'Board actions' }).click()
+  await page.getByRole('menuitem', { name: 'New board' }).click()
+  const reply = await holdReply(page, 'POST', (url) => url.pathname.endsWith(`/spaces/${team}/boards`))
+  await page.getByLabel('Name', { exact: true }).fill('Late board')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await reply.waitForHeld()
+  await page.goBack()
+  await page.waitForURL('**/w/1/home')
+  const answered = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/boards'))
+  reply.release()
+  await (await answered).finished()
+  await page.waitForTimeout(500)
+  assert.equal(new URL(page.url()).pathname, '/w/1/home')
+  await page.goto(`/w/1/boards/${linked}`)
+  await title('Service jobs').waitFor()
+  await page.getByRole('button', { name: /^Switch board/ }).click()
+  await page.getByRole('menuitem', { name: 'Late board', exact: true }).waitFor()
+})

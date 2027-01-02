@@ -236,9 +236,11 @@ function Boards({
         {base && adding && (
           <NewBoard
             url={base}
-            onCreated={(b) => {
-              setAdding(false)
-              pick(b.space_id, b.id)
+            onCreated={(b, stillOpen) => {
+              if (stillOpen) {
+                setAdding(false)
+                pick(b.space_id, b.id)
+              }
               boards.reload()
             }}
             onCancel={() => setAdding(false)}

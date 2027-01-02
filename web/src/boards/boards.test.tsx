@@ -2643,3 +2643,68 @@ test('a space chosen over a linked board takes its place in the address, in the 
   act(() => navigate('/w/1/boards/4'))
   await screen.findByRole('heading', { level: 1, name: 'Personal' })
 })
+
+function Anywhere() {
+  return parseRoute(usePath())?.section === 'boards' ? <Addressed /> : <h1>Elsewhere</h1>
+}
+
+function heldCreate() {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const boards = [board]
+  const answered = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) !== B) return answered(input, init)
+    if (init?.method !== 'POST') return Response.json({ boards })
+    await held
+    const made = { ...board, id: 8, name: 'Ops' }
+    boards.push(made)
+    return Response.json(made, { status: 201 })
+  })
+  return release
+}
+
+async function submitNewBoard() {
+  await boardMenu('New board')
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Ops' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+}
+
+test('a board created after the person left stays created and pulls nobody back', async () => {
+  twoSpaces()
+  const release = heldCreate()
+  window.history.replaceState(null, '', '/w/1/boards/3:7')
+  render(<Anywhere />)
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+  await submitNewBoard()
+  act(() => navigate('/w/1/home'))
+  await screen.findByRole('heading', { name: 'Elsewhere' })
+  await act(async () => {
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  expect(window.location.pathname).toBe('/w/1/home')
+  expect(lastBoard(2, 1)).toBeUndefined()
+  act(() => navigate('/w/1/boards/3:7'))
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+  expect((await menuItems(document.body, 'Switch board: Launch in Team')).names).toContain('Ops')
+})
+
+test('a board created after its form was cancelled joins the list and leaves the open board and the address', async () => {
+  twoSpaces()
+  const release = heldCreate()
+  window.history.replaceState(null, '', '/w/1/boards/3:7')
+  render(<Addressed />)
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+  await submitNewBoard()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await act(async () => {
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  expect(window.location.pathname).toBe('/w/1/boards/3:7')
+  expect(screen.getByRole('heading', { level: 1, name: 'Launch' })).toBeTruthy()
+  expect((await menuItems(document.body, 'Switch board: Launch in Team')).names).toContain('Ops')
+})

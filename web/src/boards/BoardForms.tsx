@@ -2,6 +2,7 @@ import { type FormEvent, useId, useState } from 'react'
 import { api, type Board } from '../api'
 import { useRequestError } from '../connection'
 import { useT } from '../i18n'
+import { useMounted } from '../mounted'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
@@ -89,15 +90,17 @@ export function NewBoard({
   onCancel,
 }: {
   url: string
-  onCreated: (b: Board) => void
+  onCreated: (b: Board, stillOpen: boolean) => void
   onCancel: () => void
 }) {
   const [error, setError, clearError] = useRequestError()
+  const mounted = useMounted()
   const t = useT()
   const create = async (name: string) => {
     clearError()
     try {
-      onCreated(await api<Board>(url, { method: 'POST', body: { name } }))
+      const made = await api<Board>(url, { method: 'POST', body: { name } })
+      onCreated(made, mounted.current)
     } catch (err) {
       setError(err)
     }
