@@ -31,10 +31,10 @@ export function BoardsPage({ workspace, user, open }: { workspace: number; user?
       open={open}
       onChosen={(space, board) => {
         rememberBoard(user, workspace, { space, board })
-        const item = boardItem(space, board)
-        if (item === open) return
-        setVisit((v) => ({ ...v, chosen: item }))
-        go(routePath({ workspace, section: 'boards', item }), { replace: true })
+        const chosen = boardItem(space, board)
+        if (chosen === open) return
+        setVisit((v) => ({ ...v, chosen }))
+        go(routePath({ workspace, section: 'boards', item: boardItem(space, board) }), { replace: true })
       }}
     />
   )
