@@ -1546,6 +1546,9 @@ func (a testSelection) CanSelect(_ context.Context, p Principal, provider, model
 func (a testSelection) AdmitTurn(context.Context, Principal, string, string, string) error {
 	return nil
 }
+func (a testSelection) CheckTurn(context.Context, Principal, string, string, string) error {
+	return nil
+}
 func (a testSelection) LastAccount(context.Context, Principal, string) string { return "claude.1" }
 
 func TestAccountChoiceBelongsToOwnerAndContinuation(t *testing.T) {

@@ -15,10 +15,12 @@ onSessionChange(() => lacking.clear())
 export function AgentSetupHint({
   workspace,
   providers,
+  policy = false,
   expected = false,
 }: {
   workspace: number
   providers: ModelProvider[] | undefined
+  policy?: boolean
   expected?: boolean
 }) {
   const t = useT()
@@ -33,18 +35,23 @@ export function AgentSetupHint({
   if (!admin)
     return (
       <p {...held}>
-        {t('conversations.agentSetup.member')}
+        {t(policy ? 'conversations.agentSetup.policyMember' : 'conversations.agentSetup.member')}
         {here}
       </p>
     )
-  const link = (item: 'providers' | 'cli-accounts') => (text: ReactNode) => (
+  const link = (item: 'providers' | 'cli-accounts' | 'agent-policy') => (text: ReactNode) => (
     <Link key={item} href={routePath({ workspace, section: 'admin', item })}>
       {text}
     </Link>
   )
   return (
     <p {...held}>
-      {t.rich('conversations.agentSetup.admin', { services: link('providers'), coding: link('cli-accounts') })}
+      {policy
+        ? t.rich('conversations.agentSetup.policyAdmin', {
+            services: link('providers'),
+            policy: link('agent-policy'),
+          })
+        : t.rich('conversations.agentSetup.admin', { services: link('providers'), coding: link('cli-accounts') })}
       {here}
     </p>
   )

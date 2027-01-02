@@ -315,6 +315,7 @@ func (s *Service) handleRecent(w http.ResponseWriter, r *http.Request) {
 type AccountSelector interface {
 	CanSelect(context.Context, Principal, string, string, string) (bool, error)
 	AdmitTurn(context.Context, Principal, string, string, string) error
+	CheckTurn(context.Context, Principal, string, string, string) error
 	LastAccount(context.Context, Principal, string) string
 }
 
@@ -1005,7 +1006,9 @@ func (s *Service) readCatalogDefaults(ctx context.Context, workspace, user int64
 	if s.models == nil {
 		return nil, nil, nil
 	}
-	choices, err := s.models(ctx, Principal{Workspace: workspace, User: user}, offersFirst)
+	choices, err := s.models(ctx, Principal{Workspace: workspace, User: user}, func(c providers.Choice) bool {
+		return offersFirst(c) && s.settlesDefault(ctx, user, workspace, c)
+	})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1014,6 +1017,11 @@ func (s *Service) readCatalogDefaults(ctx context.Context, workspace, user int64
 		return nil, nil, err
 	}
 	return providers.DefaultOf(choices), providers.DefaultOf(allowed), nil
+}
+
+func (s *Service) settlesDefault(ctx context.Context, user, workspace int64, c providers.Choice) bool {
+	_, err := s.permittedChoices(ctx, user, workspace, []providers.Choice{c})
+	return !isPolicyDenied(err)
 }
 
 func (s *Service) defaultModel(ctx context.Context, workspace, user int64) (agentrt.ModelRef, error) {

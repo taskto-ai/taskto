@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -33,6 +34,9 @@ func TestTheFilterShapesTheModelsReplyAndItsDefault(t *testing.T) {
 		if c.Provider == "gateway" {
 			t.Fatalf("a filtered provider was listed: %+v", list.Providers)
 		}
+	}
+	if !list.PolicyLeavesNone {
+		t.Fatal("the reply doesn't say that the policy left no model to run")
 	}
 	if list.Default != nil {
 		t.Fatalf("default = %+v, want none: the only ready model was filtered", list.Default)
@@ -64,5 +68,27 @@ func TestAFilterThatFailsAnswersServerErrorAndNeverTheFullList(t *testing.T) {
 	}
 	if ok, err := e.api.CanRun(t.Context(), ws, 1); err == nil || ok {
 		t.Fatalf("CanRun = %v, %v", ok, err)
+	}
+}
+
+func TestTheModelsReplyBlamesThePolicyOnlyWhenItLeftNoModel(t *testing.T) {
+	e := newEnv(t)
+	owner, ws := e.setup()
+	e.modelsFeed(gatewayWithModels, claudeChoice)
+	e.api.SetReadiness(cliNeedingSetup(ReasonCLINotConnected))
+	blames := func(keep func(Choice) bool) bool {
+		e.api.SetFilter(func(_ context.Context, _, _ int64, choices []Choice) ([]Choice, error) {
+			return slices.DeleteFunc(slices.Clone(choices), func(c Choice) bool { return !keep(c) }), nil
+		})
+		return decode[ModelsReply](t, owner.do(http.MethodGet, wsPath(ws, "models"), nil)).PolicyLeavesNone
+	}
+	if blames(func(Choice) bool { return true }) {
+		t.Fatal("a policy that refuses nothing is blamed")
+	}
+	if blames(func(c Choice) bool { return c.Provider == "gateway" }) {
+		t.Fatal("a policy that leaves a ready model is blamed")
+	}
+	if !blames(func(c Choice) bool { return c.Provider != "gateway" }) {
+		t.Fatal("a policy that leaves no ready model is not named")
 	}
 }

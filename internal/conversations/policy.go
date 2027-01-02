@@ -64,6 +64,13 @@ func (s *Service) admitTurnModel(ctx context.Context, p Principal, model agentrt
 	return s.accounts.AdmitTurn(ctx, p, model.Provider, model.ModelID, model.Account)
 }
 
+func (s *Service) checkTurnModel(ctx context.Context, user, workspace int64, model agentrt.ModelRef) error {
+	if err := s.checkModel(ctx, user, workspace, model); err != nil || s.accounts == nil {
+		return err
+	}
+	return s.accounts.CheckTurn(ctx, Principal{Workspace: workspace, User: user}, model.Provider, model.ModelID, model.Account)
+}
+
 func (s *Service) permittedChoices(ctx context.Context, user, workspace int64, choices []providers.Choice) ([]providers.Choice, error) {
 	out := make([]providers.Choice, 0, len(choices))
 	var denial error
@@ -72,7 +79,7 @@ func (s *Service) permittedChoices(ctx context.Context, user, workspace int64, c
 		kept := make([]providers.ModelChoice, 0, len(c.Models))
 		for _, m := range c.Models {
 			offered = true
-			err := s.checkModel(ctx, user, workspace, agentrt.ModelRef{Provider: c.Provider, ModelID: m.ID})
+			err := s.checkTurnModel(ctx, user, workspace, agentrt.ModelRef{Provider: c.Provider, ModelID: m.ID})
 			switch {
 			case err == nil:
 				kept = append(kept, m)

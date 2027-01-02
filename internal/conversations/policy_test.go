@@ -269,6 +269,13 @@ func (d deniedSelection) CanSelect(ctx context.Context, p Principal, provider, m
 	return d.testSelection.CanSelect(ctx, p, provider, model, selection)
 }
 
+func (d deniedSelection) CheckTurn(_ context.Context, _ Principal, provider, _, _ string) error {
+	if *d.on && isCLIProvider(provider) {
+		return &agentpolicy.DeniedError{Reason: d.reason}
+	}
+	return nil
+}
+
 func (d deniedSelection) AdmitTurn(context.Context, Principal, string, string, string) error {
 	if *d.on {
 		return &agentpolicy.DeniedError{Reason: d.reason}

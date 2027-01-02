@@ -80,11 +80,18 @@ func (s *Service) startAssistant(ctx context.Context, a auth.AssistantClient, p 
 	if _, err := s.assistantFiles(ctx, a, p.Attachments); err != nil {
 		return AssistantResult{}, err
 	}
+	model := p.ref()
+	if model.Provider == "" {
+		var err error
+		if model, err = s.startModel(ctx, a.Token.WorkspaceID, a.User); err != nil {
+			return AssistantResult{}, err
+		}
+	}
 	rt, err := s.startRuntime(ctx)
 	if err != nil {
 		return AssistantResult{}, err
 	}
-	agent, err := rt.CreateConversationOn(ctx, p.ref())
+	agent, err := rt.CreateConversationOn(ctx, model)
 	if err != nil {
 		return AssistantResult{}, createError(ctx, err)
 	}

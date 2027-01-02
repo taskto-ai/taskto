@@ -54,6 +54,16 @@ func (s *Service) CanSelect(ctx context.Context, p conversations.Principal, prov
 }
 
 func (s *Service) AdmitTurn(ctx context.Context, p conversations.Principal, provider, model, account string) error {
+	return s.askTurn(ctx, p, provider, model, account, s.admitChoice)
+}
+
+func (s *Service) CheckTurn(ctx context.Context, p conversations.Principal, provider, model, account string) error {
+	return s.askTurn(ctx, p, provider, model, account, s.checkChoice)
+}
+
+type askChoice func(ctx context.Context, user, workspace int64, c choice, cli cliworker.CLI, model string) error
+
+func (s *Service) askTurn(ctx context.Context, p conversations.Principal, provider, model, account string, ask askChoice) error {
 	cli, ok := strings.CutPrefix(provider, cliProviderPrefix)
 	if !ok {
 		return nil
@@ -62,7 +72,7 @@ func (s *Service) AdmitTurn(ctx context.Context, p conversations.Principal, prov
 	if err != nil || d.refusal != "" || d.login {
 		return err
 	}
-	return s.admitChoice(ctx, p.User, p.Workspace, d.c, cliworker.CLI(cli), model)
+	return ask(ctx, p.User, p.Workspace, d.c, cliworker.CLI(cli), model)
 }
 
 func (s *Service) LastAccount(ctx context.Context, p conversations.Principal, provider string) string {

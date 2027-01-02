@@ -2618,6 +2618,7 @@ export type MemorySource = {
 export type ModelsReply = {
   providers: ProvidersChoice[] | null
   default: ProvidersDefaultModel | null
+  policy_leaves_none: boolean
 }
 
 export type NewDesk = {

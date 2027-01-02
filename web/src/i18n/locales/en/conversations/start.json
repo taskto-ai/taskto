@@ -10,7 +10,8 @@
       "tips": "Mention a document, a person or another conversation with @.",
       "tipsAttach": "Use the attach button to add files, and mention a document, a person or another conversation with @.",
       "reader": "Nothing has been said in this conversation yet.",
-      "noModel": "No AI service is set up for the agent yet."
+      "noModel": "No AI service is set up for the agent yet.",
+      "policyNone": "No agent is allowed here yet."
     }
   }
 }

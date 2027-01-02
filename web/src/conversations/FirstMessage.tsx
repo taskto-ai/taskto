@@ -20,10 +20,11 @@ import type { FileRef } from './attachmentFiles'
 import { CliPermissionsChip, PermissionMenu } from './CliPermissions'
 import { Composer } from './Composer'
 import { EffortMenu, effortSupported } from './EffortChip'
-import { hasModelChoices, ModelPicker, type ModelProvider } from './ModelPicker'
+import { hasModelChoices, ModelPicker } from './ModelPicker'
 import { ModelSetupNotice } from './ModelSetupNotice'
 import { cliModelName } from './modelNames'
 import { hasReadyModel } from './modelReadiness'
+import { useModels } from './models'
 import { AGENT_NOTES, DefaultNotes, MODEL_NOTES, notesOf, PERMISSION_NOTES } from './NewChatDefaults'
 import { sendMessage } from './sendMessage'
 import { type ConversationStartRequest, createConversation } from './startConversation'
@@ -83,10 +84,7 @@ export function FirstMessage({
   const sent = useRef<number | null>(null)
   const [needsModel, setNeedsModel] = useState<NeedsModel | null>(null)
   const [fill, setFill] = useState<{ text: string; n: number } | undefined>()
-  const providers = useLoad(
-    () => api<{ providers: ModelProvider[] }>(`${ws(workspace)}/models`).then((r) => r.providers),
-    [workspace],
-  )
+  const providers = useModels(workspace)
   const agents = agentChoices(providers.data ?? [], (provider, model) => cliModelName(t, provider, model))
   const [picked, setPicked] = useState<ModelRef>()
   const [pickedEffort, setPickedEffort] = useState<Effort | null>()
@@ -196,7 +194,12 @@ export function FirstMessage({
 
   const suggest = (text: string) => setFill((now) => ({ text, n: (now?.n ?? 0) + 1 }))
   const hint = setupHint && !needsModel && !picked?.account && (providers.data || !providers.error) && (
-    <AgentSetupHint workspace={workspace} providers={providers.data} expected={setupExpected} />
+    <AgentSetupHint
+      workspace={workspace}
+      providers={providers.data}
+      policy={providers.policyLeavesNone}
+      expected={setupExpected}
+    />
   )
   const start = (
     <section className={className} aria-labelledby={headingId}>

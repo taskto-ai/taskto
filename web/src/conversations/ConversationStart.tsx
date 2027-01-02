@@ -9,6 +9,7 @@ export type StartCapabilities = {
   reader: boolean
   workspace: number
   providers: ModelProvider[] | undefined
+  policy?: boolean
   buildApps: boolean
   browse: boolean
   attach: boolean
@@ -24,14 +25,22 @@ export function useStartExamples({ buildApps, browse }: { buildApps: boolean; br
   ]
 }
 
-export function ConversationStart({ reader, workspace, providers, buildApps, browse, attach }: StartCapabilities) {
+export function ConversationStart({
+  reader,
+  workspace,
+  providers,
+  policy,
+  buildApps,
+  browse,
+  attach,
+}: StartCapabilities) {
   const t = useT()
   const examples = useStartExamples({ buildApps, browse })
   if (reader) return <EmptyState title={t('conversations.start.reader')} />
   if (providers && !hasModelChoices(providers)) {
     return (
-      <EmptyState title={t('conversations.start.noModel')}>
-        <AgentSetupHint workspace={workspace} providers={providers} />
+      <EmptyState title={t(policy ? 'conversations.start.policyNone' : 'conversations.start.noModel')}>
+        <AgentSetupHint workspace={workspace} providers={providers} policy={policy} />
       </EmptyState>
     )
   }

@@ -49,10 +49,11 @@ import { GuestNotice } from './GuestNotice'
 import { HeldPartsNotice } from './HeldPartsNotice'
 import { type History, useHistory } from './history'
 import { KeyRequest } from './KeyRequest'
-import { hasModelChoices, ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
+import { hasModelChoices, ModelPicker, type ModelRef } from './ModelPicker'
 import { ModelSetupNotice } from './ModelSetupNotice'
 import { cliModelName } from './modelNames'
 import { beingRead, withoutComputers } from './modelReadiness'
+import { useModels } from './models'
 import { ReconnectBanner, reconnectAccount } from './ReconnectBanner'
 import { SpeechScope } from './Speech'
 import { StateNotices, StreamState } from './StateNotices'
@@ -242,10 +243,7 @@ export function ConversationView({
     if (savedKey !== undefined) tellSaved()
   }, [savedKey])
 
-  const providers = useLoad(
-    () => api<{ providers: ModelProvider[] }>(`${ws(workspace)}/models`).then((r) => r.providers),
-    [workspace],
-  )
+  const providers = useModels(workspace)
   const [picked, setPicked] = useState<{
     base: string
     model: ModelRef
@@ -576,6 +574,7 @@ export function ConversationView({
               reader={meta.data?.role === 'viewer'}
               workspace={workspace}
               providers={providers.data}
+              policy={providers.policyLeavesNone}
               buildApps={Boolean(buildHref) && !readOnly}
               browse={Boolean(browser.data?.enabled) && !readOnly}
               attach={attachments.enabled && !readOnly && !archived}

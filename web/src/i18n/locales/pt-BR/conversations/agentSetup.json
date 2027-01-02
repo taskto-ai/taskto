@@ -3,6 +3,8 @@
     "agentSetup": {
       "admin": "Ainda não há um agente disponível. <services>Conecte um serviço de IA</services> em Admin do espaço de trabalho → Serviços de IA ou configure um <coding>agente de programação</coding>.",
       "member": "Ainda não há um agente disponível. Peça a uma pessoa administradora do espaço que conecte um.",
+      "policyAdmin": "A política de agentes deste espaço de trabalho não permite nenhum dos agentes que poderiam responder aqui. <services>Conecte um serviço de IA</services> em Admin do espaço de trabalho → Serviços de IA ou mude a <policy>política de agentes</policy>.",
+      "policyMember": "A política de agentes deste espaço de trabalho não permite nenhum dos agentes que poderiam responder aqui. Peça a uma pessoa administradora do espaço que conecte um serviço de IA ou mude a política.",
       "here": "Ou use o agente de programação deste computador: escolha em Conta."
     }
   }

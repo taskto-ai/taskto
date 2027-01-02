@@ -10,7 +10,8 @@
       "tips": "Cite um documento, uma pessoa ou outra conversa com @.",
       "tipsAttach": "Use o botão de anexar para incluir arquivos e cite um documento, uma pessoa ou outra conversa com @.",
       "reader": "Ainda não se disse nada nesta conversa.",
-      "noModel": "O agente ainda não tem um serviço de IA configurado."
+      "noModel": "O agente ainda não tem um serviço de IA configurado.",
+      "policyNone": "Nenhum agente é permitido aqui ainda."
     }
   }
 }
