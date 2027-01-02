@@ -45,6 +45,8 @@ type DefaultModel struct {
 type ModelsReply struct {
 	Providers []Choice      `json:"providers"`
 	Default   *DefaultModel `json:"default"`
+
+	PolicyLeavesNone bool `json:"policy_leaves_none"`
 }
 
 type Filter func(ctx context.Context, workspace, user int64, choices []Choice) ([]Choice, error)
@@ -58,11 +60,13 @@ func (s *Service) Models(ctx context.Context, workspace, user int64) (ModelsRepl
 	if err != nil {
 		return ModelsReply{}, err
 	}
+	offered := countModels(choices)
 	if s.filter != nil {
 		if choices, err = s.filter(ctx, workspace, user, choices); err != nil {
 			return ModelsReply{}, err
 		}
 	}
+	refused := countModels(choices) < offered
 	var cli []Choice
 	for _, c := range choices {
 		if c.Scope == ScopeCLI {
@@ -82,7 +86,20 @@ func (s *Service) Models(ctx context.Context, workspace, user int64) (ModelsRepl
 			choices[i] = Judge(c)
 		}
 	}
-	return ModelsReply{Providers: choices, Default: DefaultOf(RunnableOf(choices))}, nil
+	runnable := RunnableOf(choices)
+	return ModelsReply{
+		Providers:        choices,
+		Default:          DefaultOf(runnable),
+		PolicyLeavesNone: refused && len(runnable) == 0,
+	}, nil
+}
+
+func countModels(choices []Choice) int {
+	n := 0
+	for _, c := range choices {
+		n += len(c.Models) + len(c.Listed)
+	}
+	return n
 }
 
 func (s *Service) CanRun(ctx context.Context, workspace, user int64) (bool, error) {

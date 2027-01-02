@@ -3,6 +3,8 @@
     "agentSetup": {
       "admin": "No agent is available yet. <services>Connect an AI service</services> in Workspace admin → AI services, or set up a <coding>coding agent</coding>.",
       "member": "No agent is available yet. Ask a workspace admin to connect one.",
+      "policyAdmin": "This workspace’s agent policy doesn’t allow any of the agents that could answer here. <services>Connect an AI service</services> in Workspace admin → AI services, or change the <policy>agent policy</policy>.",
+      "policyMember": "This workspace’s agent policy doesn’t allow any of the agents that could answer here. Ask a workspace admin to connect an AI service or change the policy.",
       "here": "Or use the coding agent of this computer: choose it under Account."
     }
   }

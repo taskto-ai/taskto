@@ -8246,7 +8246,9 @@ are not ready stay listed, and reading the list writes nothing. `default` is the
 conversation created with no model of its own starts on: the first model of the first `ready`
 operator or CLI choice, else of the first `ready` choice, or `null` when none can run (the
 `listed` models of an account are never the default, and neither is a model on a computer). Choosing a model that is not `ready` is still
-allowed: a CLI turn tells the person to sign in. A routine's model is resolved apart
+allowed: a CLI turn tells the person to sign in. `policy_leaves_none` is `true` when the workspace's
+[agent policy](agent-policy.md#where-the-model-rules-are-enforced) left models out of this list and none that is left is
+`ready`, so the web app can say that the policy is why nobody answers; it is `false` otherwise. A routine's model is resolved apart
 ([routines](#routines)).
 
 **A person's own computers.** A choice of scope `computer` is one of the caller's own
@@ -8275,7 +8277,7 @@ is still `403 agent_policy_model_denied`.
   {"provider": "cli-claude", "name": "Claude Code", "scope": "cli", "state": "needs_setup", "reason": "cli_not_connected", "models": [{"id": "default", "name": "Claude Code (its default model)", "state": "needs_setup", "reason": "cli_not_connected"}, {"id": "opus", "name": "opus", "state": "needs_setup", "reason": "cli_not_connected"}]},
   {"provider": "ws1-gateway", "name": "Team gateway", "scope": "workspace", "account": 4, "state": "ready", "models": [{"id": "some-model", "name": "Some model", "context_window": 200000, "reasoning": true, "state": "ready"}], "listed": [{"id": "other-model", "name": "Other model", "context_window": 128000, "state": "ready"}]},
   {"provider": "u2-home", "name": "My Ollama", "scope": "user", "account": 9, "state": "ready", "models": [{"id": "llama3.1:8b", "name": "llama3.1:8b", "state": "ready"}]}
-], "default": {"provider": "ws1-gateway", "model_id": "some-model"}}
+], "default": {"provider": "ws1-gateway", "model_id": "some-model"}, "policy_leaves_none": false}
 ```
 
 ## Dictation
@@ -11302,7 +11304,9 @@ model list offers OpenCode to them, and their first OpenCode turn makes the acco
 (`auth_method` `free`, `connected`, recorded as `cli_account_connected`). Listing models writes
 nothing; only the turn does. Importing a key into it makes it an `api_key` account, and
 disconnecting it removes it until the next OpenCode turn makes it again. A member whose
-workspace runs CLIs on shared accounts only gets none.
+workspace runs CLIs on shared accounts only gets none, and so does a member of a workspace whose
+[agent policy](agent-policy.md#the-workspace-policy) denies personal sign-ins (`deny_personal_cli_logins`): the turn is
+refused with `403 agent_policy_model_denied`, reason `personal_cli_denied`, and makes no account.
 
 #### `POST /api/me/cli-accounts/{account}/key`
 

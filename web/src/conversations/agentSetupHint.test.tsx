@@ -60,6 +60,28 @@ test.each([true, false])('when an agent is ready nothing is shown (admin: %s)', 
   expect(container.textContent).toBe('')
 })
 
+const byRole = (admin: boolean) =>
+  render(
+    <WorkspaceAdmin value={admin}>
+      <AgentSetupHint workspace={1} providers={[]} policy />
+    </WorkspaceAdmin>,
+  )
+
+test('an admin whose agent policy leaves no agent reads why and where to change it', () => {
+  const { container } = byRole(true)
+  expect(container.textContent).toContain('agent policy doesn’t allow any of the agents')
+  expect(screen.getByRole('link', { name: 'Connect an AI service' }).getAttribute('href')).toBe('/w/1/admin/providers')
+  expect(screen.getByRole('link', { name: 'agent policy' }).getAttribute('href')).toBe('/w/1/admin/agent-policy')
+  expect(screen.queryByRole('link', { name: 'coding agent' })).toBeNull()
+})
+
+test('a member whose agent policy leaves no agent reads why and whom to ask', () => {
+  const { container } = byRole(false)
+  expect(container.textContent).toContain('agent policy doesn’t allow any of the agents')
+  expect(container.textContent).toContain('Ask a workspace admin')
+  expect(screen.queryByRole('link')).toBeNull()
+})
+
 const pending = (workspace: number, expected?: boolean, providers?: ModelProvider[]) => (
   <WorkspaceAdmin value={true}>
     <AgentSetupHint workspace={workspace} providers={providers} expected={expected} />
@@ -88,10 +110,10 @@ test('the last answer of this session decides whether its room is kept', () => {
   expect(render(pending(72, true)).container.textContent).toBe('')
 })
 
-const emptyList = (admin: boolean, providers: ModelProvider[]) => {
+const emptyList = (admin: boolean, providers: ModelProvider[], policy = false) => {
   fakeFetch({
     'GET /api/workspaces/1/conversations': { body: { conversations: [] } },
-    'GET /api/workspaces/1/models': { body: { providers, default: null } },
+    'GET /api/workspaces/1/models': { body: { providers, default: null, policy_leaves_none: policy } },
   })
   render(
     <WorkspaceAdmin value={admin}>
@@ -103,6 +125,12 @@ const emptyList = (admin: boolean, providers: ModelProvider[]) => {
 test('the empty conversations page tells an admin what to set up when no agent is usable', async () => {
   emptyList(true, [unusable])
   expect(await screen.findByRole('link', { name: 'Connect an AI service' })).toBeTruthy()
+  expect(screen.queryByText(MEMBER)).toBeNull()
+})
+
+test('the empty conversations page says that the agent policy leaves no agent', async () => {
+  emptyList(false, [], true)
+  expect(await screen.findByText(/agent policy doesn’t allow any of the agents/)).toBeTruthy()
   expect(screen.queryByText(MEMBER)).toBeNull()
 })
 

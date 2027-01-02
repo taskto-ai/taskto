@@ -10,11 +10,8 @@ import (
 func (s *Service) SetPolicy(g agentpolicy.Gate) { s.policy = g }
 
 func (c choice) source() agentpolicy.Source {
-	switch {
-	case c.shared != nil:
+	if c.shared != nil {
 		return agentpolicy.SourceWorkspace
-	case c.free:
-		return agentpolicy.SourceServer
 	}
 	return agentpolicy.SourcePersonalCLI
 }
