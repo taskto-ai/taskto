@@ -367,6 +367,14 @@ test('drawing keeps the strokes, undo and clear take them back, and saving uploa
   expect(screen.getByRole('button', { name: 'Sign again' })).toBeTruthy()
 })
 
+test('a finger moving on the pad is kept from the browser, so a quick stroke leaves no fling that eats the next tap', () => {
+  stubCanvas()
+  render(<Sign />)
+  expect(fireEvent.touchMove(pad(), { cancelable: true })).toBe(false)
+  expect(fireEvent.touchStart(pad(), { cancelable: true })).toBe(true)
+  expect(fireEvent.touchMove(screen.getByRole('button', { name: 'Clear' }), { cancelable: true })).toBe(true)
+})
+
 test('a second finger or another pointer doesn’t draw into the stroke', () => {
   stubCanvas()
   render(<Sign />)

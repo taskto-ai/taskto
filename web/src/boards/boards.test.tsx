@@ -8,6 +8,7 @@ import { type Call, fakeFetch } from '../test/fakes'
 import { hueClass, labelHue } from '../ui/Label'
 import { BoardsPage } from './BoardsPage'
 import { localToday } from './due'
+import { lastBoard, rememberBoard } from './lastBoard'
 
 afterEach(async () => {
   cleanup()
@@ -2530,4 +2531,90 @@ test('a card leaves the year out of a date less than half a year away, and its n
   const year = near.slice(0, 4)
   expect(tile.querySelector('.ui-badge-danger')?.textContent).toMatch(/^Overdue: \w{3} \d+$/)
   expect(tile.getAttribute('aria-label')).toContain(year)
+})
+
+test('choosing another space asks for its own boards only, never for the board left behind in it', async () => {
+  twoSpaces()
+  const seen: string[] = []
+  const answered = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    seen.push(String(input))
+    return answered(input, init)
+  })
+  render(<BoardsPage workspace={1} user={2} />)
+  await screen.findByRole('heading', { level: 1, name: 'Personal' })
+  await choose(document.body, 'Switch board', 'Team')
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+  await screen.findByRole('button', { name: /^Write the post/ })
+  expect(seen).toContain(`${B}/7/cards`)
+  expect(seen.filter((url) => url.startsWith(`${B}/9`))).toEqual([])
+})
+
+test('the chosen space is open again the next time, for that person in that workspace only', async () => {
+  twoSpaces()
+  render(<BoardsPage workspace={1} user={2} />)
+  await screen.findByRole('heading', { level: 1, name: 'Personal' })
+  await choose(document.body, 'Switch board', 'Team')
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+  cleanup()
+  render(<BoardsPage workspace={1} user={2} />)
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+  cleanup()
+  render(<BoardsPage workspace={1} user={5} />)
+  await screen.findByRole('heading', { level: 1, name: 'Personal' })
+  expect(lastBoard(2, 1)).toEqual({ space: 3 })
+  expect(lastBoard(2, 2)).toBeUndefined()
+  expect(lastBoard(5, 1)).toBeUndefined()
+})
+
+test('the chosen board of a space is open again the next time, and its address wins over it', async () => {
+  twoSpaces()
+  const answered = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) === B) return Response.json({ boards: [board, { ...board, id: 8, name: 'Retro' }] })
+    if (String(input) === `${B}/8/cards`) return Response.json({ cards: [] })
+    return answered(input, init)
+  })
+  render(<BoardsPage workspace={1} user={2} open="3" />)
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+  await choose(document.body, 'Switch board: Launch in Team', 'Retro')
+  await screen.findByRole('heading', { level: 1, name: 'Retro' })
+  cleanup()
+  render(<BoardsPage workspace={1} user={2} />)
+  await screen.findByRole('heading', { level: 1, name: 'Retro' })
+  cleanup()
+  render(<BoardsPage workspace={1} user={2} open="3:7" />)
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+})
+
+test('a remembered space or board the person can’t open any more falls back with no notice and no request for it', async () => {
+  rememberBoard(2, 1, { space: 77, board: 78 })
+  twoSpaces()
+  const seen: string[] = []
+  const answered = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    seen.push(String(input))
+    return answered(input, init)
+  })
+  render(<BoardsPage workspace={1} user={2} />)
+  await screen.findByRole('heading', { level: 1, name: 'Personal' })
+  await screen.findByRole('region', { name: 'To do' })
+  expect(document.querySelector('.ui-notice')).toBeNull()
+  expect(seen.filter((url) => url.includes('/77') || url.includes('/78'))).toEqual([])
+  cleanup()
+  rememberBoard(2, 1, { space: 3, board: 78 })
+  render(<BoardsPage workspace={1} user={2} />)
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+  await screen.findByRole('region', { name: 'To do' })
+  expect(document.querySelector('.ui-notice')).toBeNull()
+  expect(seen.filter((url) => url.includes('/78'))).toEqual([])
+})
+
+test('what is stored for the last board is read only when it is whole', () => {
+  for (const broken of ['{', 'null', '7', '{"space":"3"}', '{"space":-1}', '{"board":7}']) {
+    localStorage.setItem('taskto:last-board:2:1', broken)
+    expect(lastBoard(2, 1), broken).toBeUndefined()
+  }
+  localStorage.setItem('taskto:last-board:2:1', '{"space":3,"board":"7"}')
+  expect(lastBoard(2, 1)).toEqual({ space: 3 })
 })

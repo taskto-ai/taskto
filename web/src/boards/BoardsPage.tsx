@@ -14,21 +14,27 @@ import { NewBoard, RenameBoard } from './BoardForms'
 import { BoardMenu, BoardsHeader, type CardsView } from './BoardsHeader'
 import { BoardSkeleton, BoardView } from './BoardView'
 import { focusLost } from './focus'
+import { lastBoard, rememberBoard } from './lastBoard'
 import './boards.css'
 
-export function BoardsPage({ workspace, open }: { workspace: number; open?: string }) {
+export function BoardsPage({ workspace, user, open }: { workspace: number; user?: number; open?: string }) {
   const target = parseBoardItem(open)
-  const { spaces, space, choose } = useSpaces(workspace, target?.space)
+  const [start] = useState(() => target ?? lastBoard(user, workspace))
+  const { spaces, space, choose } = useSpaces(workspace, start?.space)
   const base = space ? `${ws(workspace)}/spaces/${space.id}/boards` : null
   const [archived, setArchived] = useState(false)
-  const boards = useLoad(
+  const loaded = useLoad(
     () =>
       base
-        ? api<{ boards: Board[] }>(`${base}${archived ? '?archived=true' : ''}`).then((r) => r.boards)
+        ? api<{ boards: Board[] }>(`${base}${archived ? '?archived=true' : ''}`).then((r) => ({
+            base,
+            boards: r.boards,
+          }))
         : Promise.resolve(undefined),
     [base, archived],
   )
-  const [chosen, setChosen] = useState<number | null>(target?.board ?? null)
+  const boards = { ...loaded, data: loaded.data?.base === base ? loaded.data?.boards : undefined }
+  const [chosen, setChosen] = useState<number | null>(start?.board ?? null)
   const [adding, setAdding] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [boardError, setBoardError] = useState<string | null>(null)
@@ -98,6 +104,7 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
         switched.current = boards.settled ?? 0
         setChosen(null)
         choose(id)
+        rememberBoard(user, workspace, { space: id })
       }}
       boards={boards.data}
       board={board}
@@ -106,6 +113,7 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
         setBoardError(null)
         switched.current = -1
         setChosen(id)
+        if (space) rememberBoard(user, workspace, { space: space.id, board: id })
       }}
       loading={loading}
       filters={filters}
@@ -194,6 +202,7 @@ export function BoardsPage({ workspace, open }: { workspace: number; open?: stri
             onCreated={(b) => {
               setAdding(false)
               setChosen(b.id)
+              rememberBoard(user, workspace, { space: b.space_id, board: b.id })
               boards.reload()
             }}
             onCancel={() => setAdding(false)}

@@ -152,6 +152,7 @@
     box-sizing: border-box;
     max-inline-size: 100%;
     inline-size: calc(var(--space-16) * 5);
+    aspect-ratio: auto 3 / 1;
     border: var(--line-thin) solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-paper);
@@ -200,6 +201,11 @@
     border: var(--line-thin) solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-media);
+  }
+
+  .ui-photo-signature {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
   }
 
   .ui-photo-remove {

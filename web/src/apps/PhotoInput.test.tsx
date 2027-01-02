@@ -326,3 +326,31 @@ test('the renderer draws the photo input with the server’s limits and the thum
   const img = await screen.findByRole('img', { name: 'Photo 1 of 1' })
   expect(img.getAttribute('src')).toBe(`${base}/attachments/${id}/thumbnail`)
 })
+
+test('a signature in a row is drawn whole, as a saved signature is, and a photo keeps its square', async () => {
+  fakeFetch({})
+  render(
+    <AppView
+      surfaceId="app-9"
+      label="Photos"
+      release={{
+        definition_version: DEFINITION_VERSION,
+        requires: ['component.PhotoInput', 'component.Photos', 'field.attachment'],
+      }}
+      transport={{
+        load: async () =>
+          surface([
+            { id: 1, _revision: 1, photos: [id] },
+            { id: 2, _revision: 1, photos: other },
+          ]),
+        act: async () => [],
+        files,
+      }}
+    />,
+  )
+  const imgs = await screen.findAllByRole('img', { name: 'Photo 1 of 1' })
+  expect(imgs.map((i) => [i.closest('li')?.className, i.className])).toEqual([
+    ['ui-photo', ''],
+    ['ui-photo-signature', 'ui-signature-image'],
+  ])
+})

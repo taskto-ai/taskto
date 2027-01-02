@@ -155,6 +155,15 @@ export function SignatureField({
     }
   }, [pad, redraw])
 
+  useEffect(() => {
+    if (!pad) return
+    const keepFromFling = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault()
+    }
+    pad.addEventListener('touchmove', keepFromFling, { passive: false })
+    return () => pad.removeEventListener('touchmove', keepFromFling)
+  }, [pad])
+
   const point = (e: React.PointerEvent<HTMLCanvasElement>): Point => {
     const rect = e.currentTarget.getBoundingClientRect()
     const w = rect.width || 1
