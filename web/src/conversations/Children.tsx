@@ -19,6 +19,7 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { AgentName } from '../ui/providerMarks/ProviderMark'
 import { Spinner } from '../ui/Spinner'
+import { waitingChanged } from '../waiting/useWaiting'
 import { CliQuestions, useCliQuestions } from './CliPermissions'
 
 export type Child = {
@@ -283,6 +284,7 @@ function Question({
       const body = { id: job.id, round: job.round, ...(value === null ? {} : { text: value }) }
       await api(`${base}/children/${action}`, { method: 'POST', body })
       onDone()
+      waitingChanged()
     } catch (e) {
       setBusy(false)
       if (isGone(e)) write(text.trim() ? text : (value ?? ''), true)

@@ -50,7 +50,7 @@
     "resume": {
       "title": "Resume work",
       "retry": "Try again",
-      "empty": "No active conversations or app builds to resume.",
+      "empty": "No app builds to resume.",
       "offline": "Resume work is unavailable offline.",
       "unavailable": "Some work could not be checked.",
       "builder": "App builder",
@@ -61,7 +61,7 @@
     },
     "builtInHelp": {
       "files": "Reopen the files you used last, or that changed last.",
-      "resume": "Show your active conversations and last app build on Home.",
+      "resume": "Show your last app build on Home.",
       "conversations": "Pick up where you left off.",
       "knowledge": "Open your workspace’s files and documents.",
       "boards": "Go straight to your task boards."
@@ -130,6 +130,44 @@
       "defaultSet": "{name} is now a default for the space",
       "defaultUnset": "{name} is no longer a default for the space"
     },
-    "continue": "Continue “{title}”"
+    "continue": "Continue “{title}”",
+    "waiting": {
+      "title": "Needs you",
+      "titleCount": "Needs you ({count})",
+      "all_one": "Show all ({count})",
+      "all_other": "Show all ({count})",
+      "fewer": "Show fewer",
+      "assistant": "Connected assistant",
+      "expires": "Expires {when}",
+      "offline": "What waits for you can’t be checked offline.",
+      "failed": "What waits for you couldn’t be checked.",
+      "computer": "{computer} didn’t answer, so its questions aren’t listed",
+      "chatNotChecked": "Couldn’t be checked",
+      "partly": "Some of what waits for you couldn’t be checked.",
+      "kinds": {
+        "permission_one": "Asks for permission",
+        "permission_other": "Asks for permission, {count} times",
+        "child_question_one": "A child chat asks you something",
+        "child_question_other": "Child chats ask you {count} things",
+        "assistant_request_one": "Asks to start a chat",
+        "assistant_request_other": "Asks to start {count} chats",
+        "routine_acceptance_one": "Routine: accept it to start",
+        "routine_acceptance_other": "Routine: accept it to start",
+        "suggestion_one": "A suggested message",
+        "suggestion_other": "{count} suggested messages",
+        "browser_one": "Handed you the browser",
+        "browser_other": "Handed you the browser",
+        "routine_permission_one": "Routine: asks for permission",
+        "routine_permission_other": "Routine: asks for permission, {count} times",
+        "routine_continue_one": "Routine: stopped, continue it or leave it",
+        "routine_continue_other": "Routine: stopped, continue it or leave it",
+        "memory_one": "A note to remember",
+        "memory_other": "{count} notes to remember"
+      }
+    },
+    "working": {
+      "title": "Working now",
+      "titleCount": "Working now ({count})"
+    }
   }
 }

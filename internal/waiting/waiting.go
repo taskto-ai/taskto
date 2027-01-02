@@ -22,6 +22,9 @@ const (
 	KindRoutineAcceptance = "routine_acceptance"
 	KindSuggestion        = "suggestion"
 	KindBrowser           = "browser"
+	KindRoutinePermission = "routine_permission"
+	KindRoutineContinue   = "routine_continue"
+	KindMemory            = "memory"
 )
 
 type Target struct {
@@ -30,20 +33,22 @@ type Target struct {
 }
 
 type Item struct {
-	ID     string     `json:"id"`
-	Kind   string     `json:"kind"`
-	Title  string     `json:"title"`
-	Count  int        `json:"count"`
-	Since  *time.Time `json:"since"`
-	Until  *time.Time `json:"until"`
-	Target Target     `json:"target"`
+	ID        string     `json:"id"`
+	Kind      string     `json:"kind"`
+	Title     string     `json:"title"`
+	CreatedAt string     `json:"created_at,omitempty"`
+	Count     int        `json:"count"`
+	Since     *time.Time `json:"since"`
+	Until     *time.Time `json:"until"`
+	Target    Target     `json:"target"`
 }
 
 type Unread struct {
-	Kind     string  `json:"kind"`
-	Title    string  `json:"title,omitempty"`
-	Computer string  `json:"computer,omitempty"`
-	Target   *Target `json:"target,omitempty"`
+	Kind      string  `json:"kind"`
+	Title     string  `json:"title,omitempty"`
+	CreatedAt string  `json:"created_at,omitempty"`
+	Computer  string  `json:"computer,omitempty"`
+	Target    *Target `json:"target,omitempty"`
 }
 
 type List struct {

@@ -393,3 +393,46 @@ func TestARequestEndsWithItsTokenWhenThatIsSooner(t *testing.T) {
 		t.Fatalf("the token's end: %s", until())
 	}
 }
+
+func (w *needsYouStack) routineRuns(ws int64, who person) (chat, run int64) {
+	w.t.Helper()
+	routine := w.routineToAccept(ws, who)
+	w.exec(`UPDATE routines SET accepted_at = updated_at, accepted_by = owner_id, accepted_login = 1 WHERE id = ?`, routine)
+	w.agent++
+	chat = w.scalar(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title, origin, origin_kind, origin_routine_id)
+		VALUES (?, ?, ?, ?, 'routine-run:1', 'routine', ?) RETURNING id`, ws, who.id, w.agent, promptMarker, routine)
+	run = w.scalar(`INSERT INTO routine_runs (routine_id, occurrence, state, conversation_id) VALUES (?, 'o', 'running', ?) RETURNING id`, routine, chat)
+	w.running(who.id, chat)
+	return chat, run
+}
+
+func TestARoutineThatAsksIsListedByItsNameUntilItIsAnswered(t *testing.T) {
+	w := newNeedsYouStack(t)
+	chat, run := w.routineRuns(w.one, w.bob)
+	if got := w.needs(w.bob, w.one); len(got.Items)+len(got.Unread) != 0 {
+		t.Fatalf("before it asks: %+v", got)
+	}
+	w.waiting(chat, cliworker.PermissionRequest{ID: "q", Tool: promptMarker, Input: promptMarker, AskedAt: w.now.Add(-time.Minute)})
+	until := w.now.Add(40 * time.Minute).UTC().Truncate(time.Millisecond)
+	w.exec(`UPDATE routine_runs SET wait_reason = 'approval', wait_until = ? WHERE id = ?`, until.Format("2006-01-02T15:04:05.000Z"), run)
+	got := w.needs(w.bob, w.one)
+	if len(got.Items) != 1 || len(got.Unread) != 0 {
+		t.Fatalf("asks: %+v", got)
+	}
+	item := got.Items[0]
+	if item.Kind != waiting.KindRoutinePermission || item.Title != "Weekly summary" || item.Target != waiting.Chat(chat) || item.Until == nil || !item.Until.Equal(until) {
+		t.Fatalf("item %+v", item)
+	}
+	if got := w.needs(w.carol, w.one); len(got.Items)+len(got.Unread) != 0 {
+		t.Fatalf("another member was told %+v", got)
+	}
+	w.worker.failing[chat] = true
+	if got := w.needs(w.bob, w.one); len(got.Items) != 0 || len(got.Unread) != 1 || got.Unread[0].Kind != waiting.KindRoutinePermission || got.Unread[0].Title != "Weekly summary" {
+		t.Fatalf("not read: %+v", got)
+	}
+	w.worker.failing[chat] = false
+	w.worker.waiting[chat] = nil
+	if got := w.needs(w.bob, w.one); len(got.Items)+len(got.Unread) != 0 {
+		t.Fatalf("answered: %+v", got)
+	}
+}

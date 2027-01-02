@@ -4160,6 +4160,7 @@ export type WaitingItem = {
   id: string
   kind: string
   title: string
+  created_at?: string
   count: number
   since: string | null
   until: string | null
@@ -4179,6 +4180,7 @@ export type WaitingTarget = {
 export type WaitingUnread = {
   kind: string
   title?: string
+  created_at?: string
   computer?: string
   target?: WaitingTarget
 }

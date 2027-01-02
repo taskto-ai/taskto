@@ -34,6 +34,7 @@ import { PageHeader } from '../ui/PageHeader'
 import { AgentName } from '../ui/providerMarks/ProviderMark'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
+import { waitingChanged } from '../waiting/useWaiting'
 import { CodingStates } from './CodingFields'
 import { CodingRules } from './CodingRules'
 import { ContinuedRun, ContinueRun } from './ContinueRun'
@@ -148,6 +149,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
         setBusy(false)
         routine.reload()
         agents.reload()
+        waitingChanged()
         onChanged()
       }
     }

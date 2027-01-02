@@ -28,6 +28,7 @@ export interface SidebarProps {
   workspace: Workspace
   updateAvailable?: boolean
   unread: number
+  waiting: number
   route: Route
   path: string
   onLogout: () => void
@@ -50,6 +51,7 @@ export function Sidebar({
   workspace,
   updateAvailable,
   unread,
+  waiting,
   route,
   path,
   onLogout,
@@ -98,7 +100,6 @@ export function Sidebar({
       window.removeEventListener('taskto:approvals-changed', refresh)
     }
   }, [workspace.id, showAdmin])
-  const f = useFormat()
   return (
     <div id={SIDEBAR_ID} ref={sidebarRef} className="ui-shell-sidebar">
       {railMenu && (
@@ -155,6 +156,9 @@ export function Sidebar({
             current={n.section === navSection(route.section)}
             leading={<Icon name={n.icon} size={18} />}
             label={t(n.label)}
+            {...(n.section === 'conversations' && waiting > 0
+              ? { name: t('shell.waitingCount', { count: waiting }), trailing: <NavCount count={waiting} /> }
+              : {})}
           />
         ))}
         <ShellOutbox user={me.user.id} workspaces={me.workspaces} phone={compact} />
@@ -180,9 +184,7 @@ export function Sidebar({
                     <VisuallyHidden>{t('home.release.available')}</VisuallyHidden>
                   </span>
                 ) : area === 'admin' && pending > 0 ? (
-                  <span className="ui-shell-count" aria-hidden="true">
-                    {pending > 99 ? `${f.number(99)}+` : f.number(pending)}
-                  </span>
+                  <NavCount count={pending} />
                 ) : undefined
               }
             />
@@ -204,8 +206,16 @@ export function Sidebar({
   )
 }
 
-function InboxLink({ workspace, unread, current, t }: { workspace: number; unread: number; current: boolean; t: T }) {
+function NavCount({ count }: { count: number }) {
   const f = useFormat()
+  return (
+    <span className="ui-shell-count" aria-hidden="true">
+      {count > 99 ? `${f.number(99)}+` : f.number(count)}
+    </span>
+  )
+}
+
+function InboxLink({ workspace, unread, current, t }: { workspace: number; unread: number; current: boolean; t: T }) {
   return (
     <NavLink
       href={routePath({ workspace, section: 'notifications' })}
@@ -213,13 +223,7 @@ function InboxLink({ workspace, unread, current, t }: { workspace: number; unrea
       leading={<Icon name="bell" size={18} />}
       label={t('notifications.title')}
       name={unread > 0 ? t('notifications.bellUnread', { count: unread }) : undefined}
-      trailing={
-        unread > 0 && (
-          <span className="ui-shell-count" aria-hidden="true">
-            {unread > 99 ? `${f.number(99)}+` : f.number(unread)}
-          </span>
-        )
-      }
+      trailing={unread > 0 && <NavCount count={unread} />}
     />
   )
 }

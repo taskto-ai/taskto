@@ -19,6 +19,7 @@ import { Disclosure } from '../ui/Disclosure'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Tooltip } from '../ui/Tooltip'
+import { waitingChanged } from '../waiting/useWaiting'
 import { DefaultPermissionItems, useDefaultPermission } from './NewChatDefaults'
 import { type AskingChild, controlOf, ToolApprovalCard } from './ToolApprovalCard'
 import { ToolbarMark } from './ToolbarMark'
@@ -227,6 +228,7 @@ export function CliQuestions({
       sending.current = false
       setBusy(null)
       reload()
+      waitingChanged()
     }
   }
   const list = questions.data?.requests ?? []

@@ -17,6 +17,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { noteText } from './agentMention'
 import { excerpt, type SuggestionList, showHidden, tooLong, useLineFocus } from './suggestions'
 import './Suggestions.css'
+import { waitingChanged } from '../waiting/useWaiting'
 
 type Failure = { item: ConversationSuggestion; name: string; error: string; gone: boolean; after: number }
 
@@ -89,6 +90,7 @@ export function SuggestionTray({
       setFailure({ item: kept, name, error: errorText(e), gone, after: list.reads() })
     }
     list.reload()
+    waitingChanged()
   }
 
   const usedUp =

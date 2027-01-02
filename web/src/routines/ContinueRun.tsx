@@ -25,6 +25,7 @@ import { Dialog } from '../ui/Dialog'
 import { Heading } from '../ui/Heading'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
+import { waitingChanged } from '../waiting/useWaiting'
 import { RunState } from './RunState'
 import './ContinueRun.css'
 
@@ -80,6 +81,7 @@ function Review({ workspace, routine, run, onContinued, onClose }: Props & { onC
         body: { if_attempt: seen.attempt },
       })
       if (!mine() || !mounted.current) return
+      waitingChanged()
       onContinued()
       go(chat)
     } catch (e) {

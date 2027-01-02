@@ -67,6 +67,9 @@
     "approvalCount_other": "Admin do espaço de trabalho, {count} pedidos aguardando",
     "suspended": "Suspenso",
     "suspendedTitle": "{name} está suspenso",
-    "suspendedBody": "A exclusão dele foi solicitada, então suas páginas, espaços e agentes estão fechados para todos. Sua conta e seus outros espaços de trabalho não foram afetados. O operador do servidor pode cancelar a exclusão para trazê-lo de volta."
+    "suspendedBody": "A exclusão dele foi solicitada, então suas páginas, espaços e agentes estão fechados para todos. Sua conta e seus outros espaços de trabalho não foram afetados. O operador do servidor pode cancelar a exclusão para trazê-lo de volta.",
+    "waitingCount_one": "Conversas, {count} precisa de você",
+    "waitingCount_many": "Conversas, {count} precisam de você",
+    "waitingCount_other": "Conversas, {count} precisam de você"
   }
 }

@@ -100,7 +100,9 @@ type Service struct {
 
 func New(db *sql.DB) *Service { return &Service{db: db} }
 
-const chatWhere = `c.id = ?1 AND c.workspace_id = ?2 AND c.owner_id = ?3
+const chatWhere = `c.id = ?1 AND ` + privateChat
+
+const privateChat = `c.workspace_id = ?2 AND c.owner_id = ?3
 	AND c.memory_ok = 1 AND c.origin IS NULL AND c.tools_held = 0 AND c.trashed_at IS NULL AND c.archived_at IS NULL
 	AND c.workspace_id NOT IN (SELECT id FROM suspended_workspaces)
 	AND NOT EXISTS (SELECT 1 FROM conversation_members m WHERE m.conversation_id = c.id)

@@ -168,7 +168,7 @@ const chat = (over = {}) => ({
   ...over,
 })
 const IDLE = 'No agent is working now.'
-const EMPTY = 'No active conversations or app builds to resume.'
+const EMPTY = 'No app builds to resume.'
 
 test('Resume work says that no agent is working only once the server has answered', async () => {
   let answer!: () => void
@@ -189,13 +189,8 @@ test('Resume work says that no agent is working only once the server has answere
 })
 
 test.each([
-  ['an agent is running', { body: { conversations: [chat({ running: true })] } }, true, 'Running'],
-  [
-    'the state of a chat is unknown',
-    { body: { conversations: [chat({ state_unknown: true })] } },
-    true,
-    /could not be/,
-  ],
+  ['an agent is running', { body: { conversations: [chat({ running: true })] } }, true, EMPTY],
+  ['the state of a chat is unknown', { body: { conversations: [chat({ state_unknown: true })] } }, true, EMPTY],
   ['the state of a chat was not read', { body: { conversations: [chat({ state_unchecked: true })] } }, true, EMPTY],
   ['the request failed', { status: 503, body: { error: 'unavailable' } }, true, /could not be/],
   ['the person has no agent', { body: { conversations: [] } }, false, EMPTY],
@@ -204,23 +199,4 @@ test.each([
   render(<HomeResume workspace={1} pins={[]} agents={agents} />)
   await screen.findByText(shown)
   expect(screen.queryByText(IDLE)).toBeNull()
-})
-
-test('Resume work lists a chat that waits for the person before three that are only running', async () => {
-  const conversations = [
-    chat({ id: 1, title: 'First', running: true, pending_questions: 0 }),
-    chat({ id: 2, title: 'Second', running: true, pending_questions: 0 }),
-    chat({ id: 3, title: 'Third', running: true, pending_questions: 0 }),
-    chat({ id: 4, title: 'Asking', running: true, pending_questions: 1 }),
-  ]
-  fakeFetch({ 'GET /api/workspaces/1/conversations': { body: { conversations } } })
-  render(<HomeResume workspace={1} pins={[]} agents />)
-  await screen.findByText('Asking')
-  const links = screen.getAllByRole('link')
-  expect(links.map((link) => link.getAttribute('href'))).toEqual([
-    '/w/1/conversations/4',
-    '/w/1/conversations/1',
-    '/w/1/conversations/2',
-  ])
-  expect(within(screen.getAllByRole('listitem')[0]).getByText('Waiting for you')).toBeTruthy()
 })

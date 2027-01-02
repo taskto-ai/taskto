@@ -11,6 +11,7 @@ import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { Textarea } from '../ui/Textarea'
+import { waitingChanged } from '../waiting/useWaiting'
 import './MemoryProposal.css'
 
 const STALE = new Set(['memory_answered', 'memory_changed', 'memory_not_found', 'memory_off'])
@@ -57,6 +58,7 @@ export function MemoryProposal({ workspace, proposal }: { workspace: number; pro
     setProblem(null)
     try {
       const done = await api<Proposal>(`${path}/${action}`, { method: 'POST', body: body ?? {} })
+      waitingChanged()
       if (login() && alive.current) setAnswered(done)
     } catch (e) {
       if (!login() || !alive.current) return

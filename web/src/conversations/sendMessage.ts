@@ -1,5 +1,6 @@
 import { api, type SendReply } from '../api'
 import { browserLocale } from '../i18n'
+import { waitingChanged } from '../waiting/useWaiting'
 import type { FileRef } from './attachmentFiles'
 
 export type WhenBusy = 'steer' | 'follow_up'
@@ -16,7 +17,7 @@ export type SendOptions = {
 
 export function sendMessage(base: string, content: string, requestId: string, options: SendOptions = {}) {
   const { whenBusy, attachments = [], headers, delegate, codingAccount, isPrivate, plain } = options
-  return api<SendReply>(`${base}/messages`, {
+  const sent = api<SendReply>(`${base}/messages`, {
     method: 'POST',
     headers,
     body: {
@@ -31,6 +32,8 @@ export function sendMessage(base: string, content: string, requestId: string, op
       ...(whenBusy ? { when_busy: whenBusy } : {}),
     },
   })
+  sent.then(waitingChanged, () => {})
+  return sent
 }
 
 export function requestId(): string {

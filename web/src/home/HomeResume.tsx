@@ -8,7 +8,6 @@ import { conversationTitle } from '../conversations/title'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
-import { routePath } from '../router'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { Row, Rows } from '../ui/Rows'
@@ -65,13 +64,6 @@ async function resumeBuilder(workspace: number, owner: ConversationListItem, pin
   }
 }
 
-function waitingFirst(items: ConversationListItem[]) {
-  return [
-    ...items.filter((item) => item.pending_questions > 0),
-    ...items.filter((item) => !(item.pending_questions > 0)),
-  ]
-}
-
 function ResumeRows({
   workspace,
   pins,
@@ -102,11 +94,10 @@ function ResumeRows({
     const owner = owned.find((item) => item.id === last)
     const builder = owner ? await resumeBuilder(workspace, owner, pins) : null
     return {
-      active: waitingFirst(owned.filter((item) => item.running && item.id !== builder?.owner?.id)).slice(0, 3),
       idle: owned.every((item) => !item.running && !item.state_unknown && !item.state_unchecked),
       builder,
       last,
-      unavailable: Boolean(builder?.unavailable) || owned.some((item) => item.state_unknown),
+      unavailable: Boolean(builder?.unavailable),
     }
   }, [workspace, pinKeys])
   useRecheck(work.reload, true)
@@ -119,7 +110,7 @@ function ResumeRows({
   )
   const result = pinnedNow ? null : data?.builder?.result
   const owner = data?.builder?.owner
-  const hasRows = Boolean(owner || result || data?.active.length)
+  const hasRows = Boolean(owner || result)
   const unavailable = Boolean(data === null || data?.unavailable)
   const sayIdle = Boolean(agents && data?.idle)
   return (
@@ -143,15 +134,6 @@ function ResumeRows({
               href={builderResultPath(workspace, data.last)}
             />
           )}
-          {data?.active.map((item) => (
-            <Row
-              key={item.id}
-              title={<bdi>{conversationTitle(item)}</bdi>}
-              status={t(item.pending_questions ? 'home.resume.waiting' : 'home.resume.running')}
-              leading={<Icon name="conversations" size={18} />}
-              href={routePath({ workspace, section: 'conversations', item: String(item.id) })}
-            />
-          ))}
         </Rows>
       )}
       {unavailable && (

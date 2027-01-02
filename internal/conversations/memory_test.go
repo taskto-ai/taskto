@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/memory"
+	"taskto.ai/taskto/internal/waiting"
 )
 
 type memoryEnv struct {
@@ -641,4 +642,46 @@ func TestTheMemoryListsAreNeverNil(t *testing.T) {
 		t.Fatal(err)
 	}
 	nonnull.Require(t, notes)
+}
+
+func TestProposedNotesWaitInTheirChatUntilEachIsAnswered(t *testing.T) {
+	m := newMemoryEnv(t)
+	other := m.invite(m.owner, m.ws, "other@example.com")
+	conv := m.owner.createBare(m.ws, allDefaults)
+	first, second := m.propose(m.owner, conv, "Likes short answers"), m.propose(m.owner, conv, "Writes in Portuguese")
+	waits := func(c *client) []waiting.Item { return m.waitsFor(waiting.KindMemory, m.ws, c.id).Items }
+	got := waits(m.owner)
+	if len(got) != 1 || got[0].Count != 2 || got[0].Target != waiting.Chat(conv.ID) || got[0].Since == nil || got[0].Until != nil || got[0].CreatedAt != conv.CreatedAt {
+		t.Fatalf("proposed: %+v", got)
+	}
+	if got := waits(other); len(got) != 0 {
+		t.Fatalf("another member was told %+v", got)
+	}
+	m.turn(m.owner, false)
+	if got := waits(m.owner); len(got) != 0 {
+		t.Fatalf("with memory off: %+v", got)
+	}
+	m.turn(m.owner, true)
+	for name, step := range map[string][2]string{
+		"archived":     {`UPDATE conversations SET archived_at = '2026-01-01' WHERE id = ?`, `UPDATE conversations SET archived_at = NULL WHERE id = ?`},
+		"in the trash": {`UPDATE conversations SET trashed_at = 1 WHERE id = ?`, `UPDATE conversations SET trashed_at = NULL WHERE id = ?`},
+	} {
+		if _, err := m.db.Exec(step[0], conv.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := waits(m.owner); len(got) != 0 {
+			t.Errorf("%s: %+v", name, got)
+		}
+		if _, err := m.db.Exec(step[1], conv.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.approve(m.owner, first, "Likes short answers", "Likes short answers", false)
+	if got := waits(m.owner); len(got) != 1 || got[0].Count != 1 {
+		t.Fatalf("one answered: %+v", got)
+	}
+	m.owner.expect(http.StatusOK, http.MethodPost, proposalPath(m.ws, second, "/refuse"), map[string]any{})
+	if got := waits(m.owner); len(got) != 0 {
+		t.Fatalf("both answered: %+v", got)
+	}
 }
