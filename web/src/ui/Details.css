@@ -8,8 +8,11 @@
   }
 
   .ui-details-item {
-    position: relative;
     min-inline-size: 0;
     overflow-wrap: anywhere;
+  }
+
+  .ui-details-separator {
+    position: relative;
   }
 }
