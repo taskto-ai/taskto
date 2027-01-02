@@ -1,6 +1,9 @@
 package providers
 
-import "context"
+import (
+	"context"
+	"slices"
+)
 
 type State string
 
@@ -47,6 +50,8 @@ type ModelsReply struct {
 	Default   *DefaultModel `json:"default"`
 
 	PolicyLeavesNone bool `json:"policy_leaves_none"`
+
+	reach Reach
 }
 
 type Filter func(ctx context.Context, workspace, user int64, choices []Choice) ([]Choice, error)
@@ -60,13 +65,35 @@ func (s *Service) Models(ctx context.Context, workspace, user int64) (ModelsRepl
 	if err != nil {
 		return ModelsReply{}, err
 	}
-	offered := countModels(choices)
+	offered, err := s.judge(ctx, workspace, user, choices)
+	if err != nil {
+		return ModelsReply{}, err
+	}
+	kept := offered
 	if s.filter != nil {
-		if choices, err = s.filter(ctx, workspace, user, choices); err != nil {
+		if kept, err = s.filter(ctx, workspace, user, slices.Clone(offered)); err != nil {
 			return ModelsReply{}, err
 		}
+		for i, c := range kept {
+			if c.Scope != ScopeComputer {
+				kept[i].State, kept[i].Reason = rollUp(c)
+			}
+		}
 	}
-	refused := countModels(choices) < offered
+	runnable := RunnableOf(kept)
+	first := firstOf(runnable)
+	if first != nil && first.Via == ViaFreeModels && len(RefusedOfWorkspace(RunnableOf(offered), runnable)) > 0 {
+		first = nil
+	}
+	return ModelsReply{
+		Providers:        kept,
+		Default:          first.defaultModel(),
+		PolicyLeavesNone: countModels(kept) < countModels(offered) && len(runnable) == 0,
+		reach:            reachOf(runnable, first),
+	}, nil
+}
+
+func (s *Service) judge(ctx context.Context, workspace, user int64, choices []Choice) ([]Choice, error) {
 	var cli []Choice
 	for _, c := range choices {
 		if c.Scope == ScopeCLI {
@@ -74,8 +101,9 @@ func (s *Service) Models(ctx context.Context, workspace, user int64) (ModelsRepl
 		}
 	}
 	if len(cli) > 0 {
+		var err error
 		if cli, err = s.judgeCLI(ctx, workspace, user, cli); err != nil {
-			return ModelsReply{}, err
+			return nil, err
 		}
 	}
 	next := 0
@@ -86,12 +114,25 @@ func (s *Service) Models(ctx context.Context, workspace, user int64) (ModelsRepl
 			choices[i] = Judge(c)
 		}
 	}
-	runnable := RunnableOf(choices)
-	return ModelsReply{
-		Providers:        choices,
-		Default:          DefaultOf(runnable),
-		PolicyLeavesNone: refused && len(runnable) == 0,
-	}, nil
+	return choices, nil
+}
+
+type Reach string
+
+const (
+	ReachNone       Reach = "none"
+	ReachFreeModels Reach = "free_models"
+	ReachConnected  Reach = "connected"
+)
+
+func reachOf(runnable []Choice, first *Choice) Reach {
+	if slices.ContainsFunc(runnable, func(c Choice) bool { return c.Via != ViaFreeModels }) {
+		return ReachConnected
+	}
+	if first != nil {
+		return ReachFreeModels
+	}
+	return ReachNone
 }
 
 func countModels(choices []Choice) int {
@@ -102,12 +143,12 @@ func countModels(choices []Choice) int {
 	return n
 }
 
-func (s *Service) CanRun(ctx context.Context, workspace, user int64) (bool, error) {
+func (s *Service) Reach(ctx context.Context, workspace, user int64) (Reach, error) {
 	reply, err := s.Models(ctx, workspace, user)
 	if err != nil {
-		return false, err
+		return ReachNone, err
 	}
-	return len(RunnableOf(reply.Providers)) > 0, nil
+	return reply.reach, nil
 }
 
 func (s *Service) judgeCLI(ctx context.Context, workspace, user int64, choices []Choice) ([]Choice, error) {
@@ -187,23 +228,64 @@ func readyOnly(list []ModelChoice) []ModelChoice {
 	return out
 }
 
-func OffersFirst(c Choice) bool {
-	return len(c.Models) > 0 && (c.Scope == ScopeInstance || c.Scope == ScopeCLI)
+const (
+	rankFirst = iota
+	rankAccount
+	rankFreeModels
+	rankConsent
+	rankNever
+)
+
+func rankOf(c Choice) int {
+	switch {
+	case len(c.Models) == 0 || c.Scope == ScopeComputer:
+		return rankNever
+	case c.Via == ViaFreeModels:
+		return rankFreeModels
+	case c.Via == ViaConsent:
+		return rankConsent
+	case c.Scope == ScopeInstance || c.Scope == ScopeCLI:
+		return rankFirst
+	}
+	return rankAccount
 }
 
-func DefaultOf(choices []Choice) *DefaultModel {
-	var fallback *DefaultModel
-	for _, c := range choices {
-		if len(c.Models) == 0 || c.Scope == ScopeComputer {
-			continue
-		}
-		ref := &DefaultModel{Provider: c.Provider, ModelID: c.Models[0].ID}
-		if OffersFirst(c) {
-			return ref
-		}
-		if fallback == nil {
-			fallback = ref
+func OffersFirst(c Choice) bool { return rankOf(c) == rankFirst }
+
+func firstOf(choices []Choice) *Choice {
+	best := rankNever
+	var first *Choice
+	for i, c := range choices {
+		if rank := rankOf(c); rank < best {
+			best, first = rank, &choices[i]
 		}
 	}
-	return fallback
+	return first
+}
+
+func (c *Choice) defaultModel() *DefaultModel {
+	if c == nil {
+		return nil
+	}
+	return &DefaultModel{Provider: c.Provider, ModelID: c.Models[0].ID}
+}
+
+func DefaultOf(choices []Choice) *DefaultModel { return firstOf(choices).defaultModel() }
+
+func StartsOnFreeModels(choices []Choice) bool {
+	first := firstOf(choices)
+	return first != nil && first.Via == ViaFreeModels
+}
+
+func RefusedOfWorkspace(offered, permitted []Choice) []Choice {
+	var refused []Choice
+	for _, c := range offered {
+		if len(c.Models) == 0 || c.Scope != ScopeWorkspace && c.Via != ViaSharedAccount {
+			continue
+		}
+		if !slices.ContainsFunc(permitted, func(p Choice) bool { return p.Provider == c.Provider && len(p.Models) > 0 }) {
+			refused = append(refused, c)
+		}
+	}
+	return refused
 }

@@ -11,6 +11,7 @@ type Is<T extends true> = T
 export type Contract = [
   Is<Check<Gen.Me, Api.Me>>,
   Is<Check<Gen.Workspace, Api.Workspace>>,
+  Is<Check<Gen.Checklist, Api.Checklist>>,
   Is<Check<Gen.WaitingList, Waiting.WaitingList>>,
   Is<Check<Gen.WorkspacePublications, Api.WorkspacePublications>>,
   Is<Check<Gen.Member, Api.Member>>,

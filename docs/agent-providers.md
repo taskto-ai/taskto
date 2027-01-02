@@ -169,7 +169,8 @@ directory `<data>/agent/`:
 - `providers.json` (mode 600): the operator's providers first, then every account, workspaces'
   before users'. The sidecar's default model, for a conversation created without one, is the
   first model of an operator's provider or a CLI worker, never someone's account (an id
-  `ws<N>-…` or `u<N>-…`); with none, the conversation has no model until one is chosen. Each account has the `egress` of
+  `ws<N>-…` or `u<N>-…`); with none, the conversation has no model until one is chosen. The server names the
+  model itself whenever the person has one that can run ([the default model](api.md#the-default-model)). Each account has the `egress` of
   the server's egress policy for its scope (none for `any`). An account's models are its own
   `models`, then the rest of what its endpoint lists ([listed models](api.md#listed-models)),
   so a conversation that picked one the account doesn't offer by default still runs.
@@ -240,8 +241,8 @@ OpenCode is the fourth program the CLI worker runs, pinned with the others in
   own in Settings → Coding agents, and it is stored in the CLI worker, never in the server's
   database.
 - **A provider, `cli-opencode`.** It is offered first among the CLI workers
-  (`internal/cliaccounts`, `offerOrder`), so on a server without an operator providers file it is
-  the default model of a new conversation. Its one model is `default`, the model OpenCode itself
+  (`internal/cliaccounts`, `offerOrder`), but on its free models it is the default of a new conversation only
+  while nothing else is connected ([the default model](api.md#the-default-model)). Its one model is `default`, the model OpenCode itself
   is set to use.
 - **Not like the other three.** Claude Code, Codex and Grok Build sign in with the person's own
   login (`CLI.Valid()` in `internal/cliworker` is exactly those three), and a workspace can add

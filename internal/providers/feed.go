@@ -450,7 +450,16 @@ type Choice struct {
 	Listed   []ModelChoice `json:"listed,omitempty"`
 	State    State         `json:"state,omitempty"`
 	Reason   Reason        `json:"reason,omitempty"`
+	Via      Via           `json:"-"`
 }
+
+type Via string
+
+const (
+	ViaFreeModels    Via = "free_models"
+	ViaSharedAccount Via = "shared_account"
+	ViaConsent       Via = "consent"
+)
 
 type ModelChoice struct {
 	ID            string `json:"id"`

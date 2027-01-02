@@ -66,8 +66,8 @@ func TestAFilterThatFailsAnswersServerErrorAndNeverTheFullList(t *testing.T) {
 	if body := rec.Body.String(); len(body) > 0 && (strings.Contains(body, "gateway") || strings.Contains(body, "m1")) {
 		t.Fatalf("the reply leaked the list: %s", body)
 	}
-	if ok, err := e.api.CanRun(t.Context(), ws, 1); err == nil || ok {
-		t.Fatalf("CanRun = %v, %v", ok, err)
+	if reach, err := e.api.Reach(t.Context(), ws, 1); err == nil || reach != ReachNone {
+		t.Fatalf("Reach = %v, %v", reach, err)
 	}
 }
 

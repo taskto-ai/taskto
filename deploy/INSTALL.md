@@ -874,12 +874,16 @@ sign-up. Read the next section before sending the first invitation.
 turns the coding agents on (`TASKTO_CLI_WORKERS=container`, step 6), and one of them, OpenCode,
 offers free models that need no account and no key. They run on OpenCode's own service on the
 internet, not on your server. Unless you gave the server a model of its own in a
-[providers file](../docs/install.md#models), a new chat starts on them, for every member who hasn't
-chosen another default. Connecting an AI service doesn't change that by itself: people have to
-choose it in the chat or as their default.
+[providers file](../docs/install.md#models), a new chat starts on them until an AI service is connected.
 
-Home's setup list therefore shows **Connect an AI service** as done. It means that a model can
-answer, not that you connected one.
+Home's setup list says so: **Connect an AI service** stays open, with a note that chats are ready on
+OpenCode's free models, an outside service. It is done once you connect a service, sign in to a coding
+agent or add a shared account for one.
+
+**Once a service is connected for the workspace**, every member's new chats start on it instead, and it is
+what they cost. A chat that exists keeps its model, and so does a person who chose the free models as their own default. The
+whole order is in [api.md](../docs/api.md#the-default-model). If the agent policy or a spending cap refuses the
+connected service, new chats are refused; they don't go back to the free models.
 
 **What is sent there**, for each message in such a chat:
 
@@ -912,8 +916,8 @@ cli-codex/default
 - It applies from the next message, in chats that already exist too.
 - Each workspace has its own list, and a new one starts with none. `TASKTO_WORKSPACE_CREATION=off`
   keeps people from making more ([who may create one](../docs/install.md#who-may-create-a-workspace)).
-- **Don't allow a person's own Coding agents sign-in**, on the same page, isn't enough: a person's
-  first message to the free models still goes through.
+- **Don't allow a person's own Coding agents sign-in**, on the same page, turns the free models off too,
+  with every sign-in of a person's own to a coding agent.
 
 **To turn it off on the whole server**, turn off every coding agent, and the agent browser with
 them, once step 13 has passed:

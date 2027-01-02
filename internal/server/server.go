@@ -175,12 +175,12 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	}
 	mailRoutes(mux, accounts, opts.Mail, newMailTestGate(opts.MailTestCooldown, orNow(opts.MailTestClock)))
 	linkPreviewRoutesOn(mux, accounts, orLinkPreview(opts.LinkPreview), time.Now)
-	var canRunModel func(context.Context, int64, int64) (bool, error)
+	var modelReach func(context.Context, int64, int64) (providers.Reach, error)
 	if opts.Providers != nil {
-		canRunModel = opts.Providers.CanRun
+		modelReach = opts.Providers.Reach
 	}
 	checklist.New(sqlDB, checklist.Options{
-		Models: canRunModel,
+		Models: modelReach,
 		Email:  opts.Mail.Configured,
 		Backups: func() (bool, error) {
 			_, ok, err := readBackupStatus(opts.BackupDataDir)

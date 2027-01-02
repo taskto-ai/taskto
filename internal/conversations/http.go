@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -994,29 +995,39 @@ func (s *Service) runnableModels(ctx context.Context, p Principal) ([]providers.
 
 func offersFirst(c providers.Choice) bool { return providers.OffersFirst(c) }
 
-func (s *Service) catalogDefaults(ctx context.Context, workspace, user int64) (offered, permitted *providers.DefaultModel, err error) {
-	offered, permitted, err = s.readCatalogDefaults(ctx, workspace, user)
+func (s *Service) catalogDefault(ctx context.Context, workspace, user int64, among func(providers.Choice) bool) (*providers.DefaultModel, error) {
+	found, err := s.readCatalogDefault(ctx, workspace, user, among)
 	if denied, ok := agentpolicy.AsDenied(err); ok {
 		agentpolicy.Refused(ctx, s.policy, workspace, user, denied.Reason)
 	}
-	return offered, permitted, err
+	return found, err
 }
 
-func (s *Service) readCatalogDefaults(ctx context.Context, workspace, user int64) (offered, permitted *providers.DefaultModel, err error) {
+func (s *Service) readCatalogDefault(ctx context.Context, workspace, user int64, among func(providers.Choice) bool) (*providers.DefaultModel, error) {
 	if s.models == nil {
-		return nil, nil, nil
+		return nil, nil
 	}
 	choices, err := s.models(ctx, Principal{Workspace: workspace, User: user}, func(c providers.Choice) bool {
-		return offersFirst(c) && s.settlesDefault(ctx, user, workspace, c)
+		return offersFirst(c) && (among == nil || among(c)) && s.settlesDefault(ctx, user, workspace, c)
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
+	}
+	if among != nil {
+		choices = slices.DeleteFunc(slices.Clone(choices), func(c providers.Choice) bool { return !among(c) })
 	}
 	allowed, err := s.permittedChoices(ctx, user, workspace, choices)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return providers.DefaultOf(choices), providers.DefaultOf(allowed), nil
+	if providers.StartsOnFreeModels(allowed) {
+		if refused := providers.RefusedOfWorkspace(choices, allowed); len(refused) > 0 {
+			if _, err := s.permittedChoices(ctx, user, workspace, refused); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return providers.DefaultOf(allowed), nil
 }
 
 func (s *Service) settlesDefault(ctx context.Context, user, workspace int64, c providers.Choice) bool {
@@ -1025,19 +1036,22 @@ func (s *Service) settlesDefault(ctx context.Context, user, workspace int64, c p
 }
 
 func (s *Service) defaultModel(ctx context.Context, workspace, user int64) (agentrt.ModelRef, error) {
-	_, permitted, err := s.catalogDefaults(ctx, workspace, user)
-	if err != nil || permitted == nil {
-		return agentrt.ModelRef{}, err
-	}
-	return agentrt.ModelRef{Provider: permitted.Provider, ModelID: permitted.ModelID}, nil
+	return startRef(s.catalogDefault(ctx, workspace, user, nil))
 }
 
-func (s *Service) startModel(ctx context.Context, workspace, user int64) (agentrt.ModelRef, error) {
-	offered, permitted, err := s.catalogDefaults(ctx, workspace, user)
-	if err != nil || permitted == nil || *offered == *permitted {
+func (s *Service) assistantDefault(ctx context.Context, workspace, user int64) (agentrt.ModelRef, error) {
+	model, err := startRef(s.catalogDefault(ctx, workspace, user, func(c providers.Choice) bool { return c.Scope != providers.ScopeCLI }))
+	if err != nil || model.Provider != "" {
+		return model, err
+	}
+	return s.defaultModel(ctx, workspace, user)
+}
+
+func startRef(m *providers.DefaultModel, err error) (agentrt.ModelRef, error) {
+	if err != nil || m == nil {
 		return agentrt.ModelRef{}, err
 	}
-	return agentrt.ModelRef{Provider: permitted.Provider, ModelID: permitted.ModelID}, nil
+	return agentrt.ModelRef{Provider: m.Provider, ModelID: m.ModelID}, nil
 }
 
 func principalOf(r *http.Request, c Conversation) Principal {

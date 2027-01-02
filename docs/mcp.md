@@ -394,7 +394,7 @@ a host, and the capacity routes themselves still refuse every access token.
 ### Starting and following a conversation
 
 `open_conversation` takes a required `prompt` (up to 16 KiB) and optional `title`,
-`provider` and `model` together, and `effort` (low, medium, high or default). Blocked
+`provider` and `model` together (without them, [the default model](api.md#the-default-model) that is not a coding agent), and `effort` (low, medium, high or default). Blocked
 clients have no such tool. In ask mode the response holds a `request_id` and state
 `pending`. The owner's inbox and subscribed devices get a notification. Review the
 prompt and destination in the inbox. Opening it or marking it read grants nothing.

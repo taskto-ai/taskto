@@ -989,7 +989,7 @@ func fundingOfChoice(c choice) usage.Funding {
 		return usage.FundingPairedComputer
 	case c.shared != nil:
 		return usage.FundingWorkspaceCLIAccount
-	case c.free || c.row.authMethod == openCodeFreeMethod:
+	case c.onFreeModels():
 		return ""
 	}
 	return usage.FundingPersonalCLILogin
@@ -1370,7 +1370,8 @@ func (d decision) allows(cli cliworker.CLI, model string) bool {
 }
 
 func (s *Service) RunnableModels(ctx context.Context, p conversations.Principal, cli cliworker.CLI, models []providers.ModelChoice) ([]providers.ModelChoice, error) {
-	return s.runnableModels(ctx, p, cli, models, s.availability(ctx))
+	kept, _, err := s.runnableModels(ctx, p, cli, models, s.availability(ctx))
+	return kept, err
 }
 
 func (s *Service) RunnableChoices(ctx context.Context, p conversations.Principal, all []providers.Choice, stop func(providers.Choice) bool) ([]providers.Choice, error) {
@@ -1378,14 +1379,14 @@ func (s *Service) RunnableChoices(ctx context.Context, p conversations.Principal
 	out := make([]providers.Choice, 0, len(all))
 	for _, c := range all {
 		if c.Scope == providers.ScopeCLI {
-			models, err := s.runnableModels(ctx, p, cliOf(c), c.Models, onServer)
+			models, via, err := s.runnableModels(ctx, p, cliOf(c), c.Models, onServer)
 			if err != nil {
 				return nil, err
 			}
 			if len(models) == 0 {
 				continue
 			}
-			c.Models = models
+			c.Models, c.Via = models, via
 		}
 		if c.Scope == providers.ScopeComputer && c.State != providers.StateReady {
 			continue
@@ -1403,11 +1404,12 @@ func (s *Service) Readiness(ctx context.Context, workspace, user int64, all []pr
 	onServer := s.availability(ctx)
 	out := make([]providers.Choice, len(all))
 	for i, c := range all {
-		verdict, err := s.verdictOf(ctx, p, cliOf(c), onServer)
+		verdict, via, err := s.verdictOf(ctx, p, cliOf(c), onServer)
 		if err != nil {
 			return nil, err
 		}
 		out[i] = c.With(verdict)
+		out[i].Via = via
 	}
 	return out, nil
 }
@@ -1416,10 +1418,10 @@ func cliOf(c providers.Choice) cliworker.CLI {
 	return cliworker.CLI(strings.TrimPrefix(c.Provider, providers.CLIProviderPrefix))
 }
 
-func (s *Service) runnableModels(ctx context.Context, p conversations.Principal, cli cliworker.CLI, models []providers.ModelChoice, onServer *availability) ([]providers.ModelChoice, error) {
-	verdict, err := s.verdictOf(ctx, p, cli, onServer)
+func (s *Service) runnableModels(ctx context.Context, p conversations.Principal, cli cliworker.CLI, models []providers.ModelChoice, onServer *availability) ([]providers.ModelChoice, providers.Via, error) {
+	verdict, via, err := s.verdictOf(ctx, p, cli, onServer)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var kept []providers.ModelChoice
 	for _, m := range models {
@@ -1427,7 +1429,7 @@ func (s *Service) runnableModels(ctx context.Context, p conversations.Principal,
 			kept = append(kept, m)
 		}
 	}
-	return kept, nil
+	return kept, via, nil
 }
 
 func always(v providers.Verdict) func(providers.ModelChoice) providers.Verdict {
@@ -1442,32 +1444,32 @@ func needsSetup(reason providers.Reason) func(providers.ModelChoice) providers.V
 	return always(providers.Verdict{State: providers.StateNeedsSetup, Reason: reason})
 }
 
-func (s *Service) verdictOf(ctx context.Context, p conversations.Principal, cli cliworker.CLI, onServer *availability) (func(providers.ModelChoice) providers.Verdict, error) {
+func (s *Service) verdictOf(ctx context.Context, p conversations.Principal, cli cliworker.CLI, onServer *availability) (func(providers.ModelChoice) providers.Verdict, providers.Via, error) {
 	usable := s.Usable(ctx)
 	switch {
 	case errors.Is(usable, ErrOff):
-		return unavailable(providers.ReasonCLIOff), nil
+		return unavailable(providers.ReasonCLIOff), "", nil
 	case errors.Is(usable, ErrNoBoundary) && s.nodes == nil:
-		return unavailable(providers.ReasonCLINoBoundary), nil
+		return unavailable(providers.ReasonCLINoBoundary), "", nil
 	case usable != nil && !errors.Is(usable, ErrNoBoundary):
-		return nil, usable
+		return nil, "", usable
 	}
 	here := usable == nil && s.worker != nil && onServer.has(cli)
 	switch {
 	case s.worker == nil:
-		return unavailable(providers.ReasonCLIOff), nil
+		return unavailable(providers.ReasonCLIOff), "", nil
 	case s.nodes == nil && !here:
-		return unavailable(providers.ReasonCLINotInstalled), nil
+		return unavailable(providers.ReasonCLINotInstalled), "", nil
 	}
 	plan, err := s.planStart(ctx, p, cli)
 	d := plan.first
 	switch {
 	case err != nil:
-		return nil, err
+		return nil, "", err
 	case d.refusal != "":
-		return needsSetup(d.reason), nil
+		return needsSetup(d.reason), "", nil
 	case d.login:
-		return needsSetup(providers.ReasonCLIReconnect), nil
+		return needsSetup(providers.ReasonCLIReconnect), "", nil
 	}
 	return func(m providers.ModelChoice) providers.Verdict {
 		d := plan.forModel(m.ID)
@@ -1481,7 +1483,21 @@ func (s *Service) verdictOf(ctx context.Context, p conversations.Principal, cli 
 			return providers.Ready
 		}
 		return providers.Verdict{State: providers.StateUnavailable, Reason: providers.ReasonCLIModelPinned}
-	}, nil
+	}, plan.first.c.via(), nil
+}
+
+func (c choice) onFreeModels() bool { return c.free || c.row.authMethod == openCodeFreeMethod }
+
+func (c choice) via() providers.Via {
+	switch {
+	case c.cli().NeedsContainer():
+		return providers.ViaConsent
+	case c.shared != nil:
+		return providers.ViaSharedAccount
+	case c.onFreeModels():
+		return providers.ViaFreeModels
+	}
+	return ""
 }
 
 func (s *Service) accountOf(ctx context.Context, user int64, spec cliworker.TurnSpec) (row, bool, error) {

@@ -140,7 +140,7 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 		return Started{}, err
 	}
 	if st.Model.Provider == "" {
-		model, err := s.startModel(ctx, st.Workspace, st.User)
+		model, err := s.defaultModel(ctx, st.Workspace, st.User)
 		if err != nil {
 			return Started{}, err
 		}

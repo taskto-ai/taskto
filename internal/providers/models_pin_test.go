@@ -42,9 +42,12 @@ func containsFields(t *testing.T, path string, got, want any) {
 func (e *env) modelsFeed(operator string, cli []CLIProvider) {
 	e.t.Helper()
 	dir := e.t.TempDir()
-	file := filepath.Join(dir, "providers.json")
-	if err := os.WriteFile(file, []byte(`{"providers":[`+operator+`]}`), 0o600); err != nil {
-		e.t.Fatal(err)
+	file := ""
+	if operator != "" {
+		file = filepath.Join(dir, "providers.json")
+		if err := os.WriteFile(file, []byte(`{"providers":[`+operator+`]}`), 0o600); err != nil {
+			e.t.Fatal(err)
+		}
 	}
 	feed, err := NewFeed(e.store, FeedConfig{Dir: filepath.Join(dir, "agent"), OperatorFile: file, CLI: cli})
 	if err != nil {

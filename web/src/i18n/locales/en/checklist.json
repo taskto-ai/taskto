@@ -31,6 +31,7 @@
       "provider": {
         "title": "Connect an AI service",
         "text": "Connect the AI service the agent will use, so everyone in the workspace can talk to it.",
+        "textFreeModels": "Chats are ready: they run on OpenCode’s free models, an outside service that gets what people write and what the agent reads. Connect your own AI service and new chats start there.",
         "action": "Connect a service"
       },
       "space": {

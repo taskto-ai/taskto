@@ -372,7 +372,7 @@ func (s *Service) effectiveModel(ctx context.Context, workspace, user int64, pre
 		}
 	}
 	if model == nil {
-		_, permitted, err := s.readCatalogDefaults(ctx, workspace, user)
+		permitted, err := s.readCatalogDefault(ctx, workspace, user, nil)
 		switch {
 		case isPolicyDenied(err):
 			if !slices.Contains(notes, noteModelDenied) {

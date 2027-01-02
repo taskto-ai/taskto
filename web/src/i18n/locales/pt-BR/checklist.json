@@ -32,6 +32,7 @@
       "provider": {
         "title": "Conecte um serviço de IA",
         "text": "Conecte o serviço de IA que o agente vai usar, para que todos no espaço de trabalho possam conversar com ele.",
+        "textFreeModels": "As conversas já funcionam: elas usam os modelos gratuitos do OpenCode, um serviço externo que recebe o que as pessoas escrevem e o que o agente lê. Conecte seu próprio serviço de IA e as novas conversas começam nele.",
         "action": "Conectar um serviço"
       },
       "space": {

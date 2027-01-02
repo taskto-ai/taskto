@@ -8243,13 +8243,36 @@ model. A CLI worker is judged by the rule a turn follows (the member's mode, the
 workspace's shared accounts, a computer's CLI, OpenCode's free models before any sign-in), so the
 models `ready` here are the ones the interactive default and the continue list offer. Choices that
 are not ready stay listed, and reading the list writes nothing. `default` is the model a
-conversation created with no model of its own starts on: the first model of the first `ready`
-operator or CLI choice, else of the first `ready` choice, or `null` when none can run (the
-`listed` models of an account are never the default, and neither is a model on a computer). Choosing a model that is not `ready` is still
+conversation created with no model of its own starts on ([the default model](#the-default-model)), or `null` when there is none. Choosing a model that is not `ready` is still
 allowed: a CLI turn tells the person to sign in. `policy_leaves_none` is `true` when the workspace's
 [agent policy](agent-policy.md#where-the-model-rules-are-enforced) left models out of this list and none that is left is
 `ready`, so the web app can say that the policy is why nobody answers; it is `false` otherwise. A routine's model is resolved apart
 ([routines](#routines)).
+
+#### The default model
+
+A chat created with no model, by a person with no [default of their own](#chat-preferences) that can be used,
+starts on the first model of the first choice in this order that is `ready` and that the agent policy allows:
+
+1. the operator's providers (the providers file), or a coding agent with an account: the person's own sign-in or
+   imported key, or the workspace's shared account. In the order of the list;
+2. an AI service the workspace connected;
+3. an AI service the person connected for themselves;
+4. OpenCode's free models, an outside service that answers without anyone connecting it;
+5. Antigravity, which can't run until its conversation allows everything.
+
+- **The free models are for when nothing is connected.** When the policy refuses every model of a service or a shared account that
+  the workspace connected, and only the free models are left, there is no default: creating the chat is `403
+  agent_policy_model_denied`. A personal service the policy refuses counts as not connected in that workspace.
+- The [spending cap](budgets.md) isn't asked here: a chat on a service over the cap is created there and its
+  message is refused, never moved.
+- The `listed` models of an account are never the default, and neither is a model on a computer.
+- A chat that exists keeps its model when the order would now give another.
+- The same order holds for every chat created without a model: a new chat, a file's chat, the app builder, folder
+  skills, the repair of a routine and a guest's copy. A [connected assistant](mcp.md) that names no model gets the first
+  choice that is not a coding agent, which it may only [ask for](mcp.md#asking-for-a-coding-cli). A
+  [routine](#routines) with no model never uses a coding agent or the free models, an app's agent turn names the
+  model the person consented to, and a child chat takes its parent's model.
 
 **A person's own computers.** A choice of scope `computer` is one of the caller's own
 [computers](paired-computers.md#a-model-on-the-computer) that serves this workspace and whose models they
@@ -11040,7 +11063,7 @@ is whether the checklist was dismissed and which steps were skipped as not apply
 | `id` | Done when |
 |---|---|
 | `invite` | the workspace has a member besides one, an invite that hasn't expired and wasn't used yet, or an accepted invite (an expired, unused invite doesn't count) |
-| `provider` | the admin who asks can run a model now: the same decision as `ready` in [`GET /models`](#get-apiworkspacesworkspacemodels) (an operator's provider with models, a shared or own account with models, a free or signed-in CLI the person can use); a provider account that is configured but offers nothing runnable, a CLI that needs a sign-in and a failed check don't count |
+| `provider` | the admin who asks can run a connected model now: the same decision as `ready` in [`GET /models`](#get-apiworkspacesworkspacemodels) (an operator's provider with models, a shared or own account with models, a CLI with an account the person can use). OpenCode's free models don't count, since nobody connected them; a provider account that is configured but offers nothing runnable, a CLI that needs a sign-in and a failed check don't count |
 | `space` | the workspace has a shared space that isn't archived |
 | `app` | an app that isn't archived is in a shared space of the workspace that the caller is a member of, or in the caller's own private space (apps in spaces the caller can't read, and other people's private apps, are never counted) |
 | `starter_pack` | the workspace's [starter packs](starter-packs.md) ledger has a finished application (an apply still running doesn't count, and another workspace's ledger never does); optional |
@@ -11062,6 +11085,7 @@ workspace_not_found` for someone outside the workspace.
 {
   "dismissed": false,
   "complete": false,
+  "free_models": false,
   "items": [
     {"id": "invite", "state": "todo", "optional": false},
     {"id": "provider", "state": "done", "optional": false},
@@ -11075,6 +11099,8 @@ workspace_not_found` for someone outside the workspace.
 ```
 
 `state` is `done`, `todo` or `skipped`; a step that is done is `done` even if it was skipped.
+`free_models` is `true` when nothing is connected and new chats start on OpenCode's free models: the web app
+then says on the `provider` step that chats are ready on them and that they are an outside service.
 `complete` is true when every step that isn't `optional` is `done` or `skipped`. The web app shows
 the checklist, and offers to bring it back after it was dismissed, while it isn't `complete` or an
 operator's `email` or `backups` step is still `todo`; once `complete` is true and those are `done` or
@@ -12390,9 +12416,8 @@ The server saves a snapshot of the chosen profile in the same transaction as the
 Subsequent messages and conversation edits cannot change it. A private child inherits that
 snapshot. A guest's copy of a shared chat starts with the built-in assistant.
 
-The model is independent of the profile. Without a model it runs on the first model
-the caller can run, as `GET …/models` lists it for them: an operator's provider or a CLI worker
-first, then a workspace's or their own account; with none, on the agent runtime's default (the
+The model is independent of the profile. Without a model it runs on
+[the default model](#the-default-model); with none that can run, on the agent runtime's default (the
 first model of the operator's providers or of a CLI worker), or with no model, until one is chosen. A `500` when the caller's models can't be read, with nothing created. `201` with the
 conversation; `400` for a bad title or model.
 
