@@ -243,8 +243,13 @@ func (w whenDone) Write(line []byte) (int, error) {
 
 func TestTheDemoCompanyRefusesAWorkspaceOfAnotherName(t *testing.T) {
 	d := newDemoServer(t)
-	workspace, _ := d.workspace("Someone's own")
-	d.refuses(workspace, "admin", "another workspace")
+	for _, name := range []string{"Someone's own", "Alderfrost Kitchen", strings.ToLower(d.company.Name)} {
+		workspace, _ := d.workspace(name)
+		d.refuses(workspace, "admin", "another workspace")
+		if after := d.workspaceName(workspace); after != name {
+			t.Errorf("the refused workspace %q is now named %q", name, after)
+		}
+	}
 }
 
 func TestTheDemoCompanyRefusesAWorkspaceWithSharedSpaces(t *testing.T) {

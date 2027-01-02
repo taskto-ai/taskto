@@ -56,8 +56,8 @@ for a server on another machine.
 
 ## What the loader never does
 
-- It fills **new, empty workspaces only**. One with another name, a shared space or other members is
-  refused: nothing is added to it, and Maya, who had to join to look, leaves it again. Her account stays.
+- It fills **new, empty workspaces only**. One with another name (a missing final "s" aside),
+  a shared space or other members is refused: nothing is added to it, and Maya, who had to join to look, leaves it again. Her account stays.
 - It removes **only the person who was there when it began**, and only with `-remove-inviter`.
 - It never changes or deletes an earlier copy.
 - It sends no mail, and adds no AI service, coding agent or computer.
