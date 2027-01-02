@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -60,8 +61,36 @@ func guideCommentLines(b guideBlock) []int {
 	return found
 }
 
+func guideShells() map[string]string {
+	shells := map[string]string{}
+	if runtime.GOOS == "windows" {
+		return shells
+	}
+	for _, name := range []string{"bash", "zsh"} {
+		if path, err := exec.LookPath(name); err == nil {
+			shells[name] = path
+		}
+	}
+	return shells
+}
+
+func guideParseError(path, text string) string {
+	cmd := exec.Command(path, "-n")
+	cmd.Stdin = strings.NewReader(text)
+	out, err := cmd.CombinedOutput()
+	if len(out) > 0 {
+		return string(out)
+	}
+	var exit *exec.ExitError
+	if err != nil && (!errors.As(err, &exit) || !exit.Exited()) {
+		return err.Error()
+	}
+	return ""
+}
+
 func TestGuideCommandsPasteIntoBashAndZsh(t *testing.T) {
 	t.Parallel()
+	shells := guideShells()
 	for _, name := range []string{"deploy/INSTALL.md", "deploy/same-host.md", "docs/install.md", "docs/recovery.md"} {
 		blocks := guideBlocks(strings.ReplaceAll(readRepoFile(t, name), "\r\n", "\n"))
 		if len(blocks) == 0 {
@@ -71,16 +100,37 @@ func TestGuideCommandsPasteIntoBashAndZsh(t *testing.T) {
 			for _, line := range guideCommentLines(b) {
 				t.Errorf("%s:%d: a comment in a command block: zsh runs it as a command when it is pasted, so say it in the text above", name, line)
 			}
-			for _, shell := range []string{"bash", "zsh"} {
-				path, err := exec.LookPath(shell)
-				if err != nil || runtime.GOOS == "windows" {
-					continue
+			for shell, path := range shells {
+				if problem := guideParseError(path, b.text); problem != "" {
+					t.Errorf("%s:%d: %s doesn't accept the block: %s", name, b.line, shell, problem)
 				}
-				cmd := exec.Command(path, "-n")
-				cmd.Stdin = strings.NewReader(b.text)
-				if out, err := cmd.CombinedOutput(); err != nil || len(out) > 0 {
-					t.Errorf("%s:%d: %s doesn't accept the block: %v %s", name, b.line, shell, err, out)
-				}
+			}
+		}
+	}
+}
+
+func TestGuideParseErrorsAreToldFromANegatedStatus(t *testing.T) {
+	t.Parallel()
+	for shell, path := range guideShells() {
+		for _, text := range []string{
+			"! false\n",
+			"true \\\n  && ! grep -q x file \\\n  && echo OK\n",
+			"exit 3\n",
+		} {
+			if problem := guideParseError(path, text); problem != "" {
+				t.Errorf("%s refuses %q: %s", shell, text, problem)
+			}
+		}
+		for _, text := range []string{
+			"echo it's here\n",
+			"echo \"open\n",
+			"echo a )\n",
+			"if true; then echo a\n",
+			"! false\necho it's here\n",
+			"true && ! false && echo OK\necho a )\n",
+		} {
+			if guideParseError(path, text) == "" {
+				t.Errorf("%s accepts %q", shell, text)
 			}
 		}
 	}
