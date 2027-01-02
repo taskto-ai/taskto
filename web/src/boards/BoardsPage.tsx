@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type Board, errorText, ws } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
-import { parseBoardItem } from '../router'
+import { boardItem, parseBoardItem, routePath, useNavigate } from '../router'
 import { useSpaces } from '../spaces'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -17,9 +17,42 @@ import { focusLost } from './focus'
 import { lastBoard, rememberBoard } from './lastBoard'
 import './boards.css'
 
+type Visit = { open?: string; chosen?: string; count: number }
+
 export function BoardsPage({ workspace, user, open }: { workspace: number; user?: number; open?: string }) {
-  const target = parseBoardItem(open)
-  const [start] = useState(() => target ?? lastBoard(user, workspace))
+  const go = useNavigate()
+  const [visit, setVisit] = useState<Visit>({ open, count: 0 })
+  if (visit.open !== open) setVisit({ open, count: open === visit.chosen ? visit.count : visit.count + 1 })
+  return (
+    <Boards
+      key={visit.count}
+      workspace={workspace}
+      user={user}
+      open={open}
+      onChosen={(space, board) => {
+        rememberBoard(user, workspace, { space, board })
+        const item = boardItem(space, board)
+        if (item === open) return
+        setVisit((v) => ({ ...v, chosen: item }))
+        go(routePath({ workspace, section: 'boards', item }), { replace: true })
+      }}
+    />
+  )
+}
+
+function Boards({
+  workspace,
+  user,
+  open,
+  onChosen,
+}: {
+  workspace: number
+  user?: number
+  open?: string
+  onChosen: (space: number, board?: number) => void
+}) {
+  const [link, setLink] = useState(() => parseBoardItem(open))
+  const [start] = useState(() => link ?? lastBoard(user, workspace))
   const { spaces, space, choose } = useSpaces(workspace, start?.space)
   const base = space ? `${ws(workspace)}/spaces/${space.id}/boards` : null
   const [archived, setArchived] = useState(false)
@@ -41,12 +74,19 @@ export function BoardsPage({ workspace, user, open }: { workspace: number; user?
   const [confirmDialog, confirm] = useConfirm()
   const linkedMissing =
     boards.data !== undefined &&
-    target?.board !== undefined &&
-    chosen === target.board &&
+    link?.board !== undefined &&
+    chosen === link.board &&
     !boards.data.some((b) => b.id === chosen)
   const board = linkedMissing ? undefined : (boards.data?.find((b) => b.id === chosen) ?? boards.data?.[0])
   const canWrite = space?.access === 'write'
   const t = useT()
+
+  const pick = (toSpace: number, toBoard?: number) => {
+    setLink(null)
+    setChosen(toBoard ?? null)
+    choose(toSpace)
+    onChosen(toSpace, toBoard)
+  }
 
   const changeBoard = async (b: Board, fields: { name?: string; archived?: boolean }) => {
     setBoardError(null)
@@ -102,9 +142,7 @@ export function BoardsPage({ workspace, user, open }: { workspace: number; user?
         setRenaming(false)
         setBoardError(null)
         switched.current = boards.settled ?? 0
-        setChosen(null)
-        choose(id)
-        rememberBoard(user, workspace, { space: id })
+        pick(id)
       }}
       boards={boards.data}
       board={board}
@@ -112,8 +150,7 @@ export function BoardsPage({ workspace, user, open }: { workspace: number; user?
         setRenaming(false)
         setBoardError(null)
         switched.current = -1
-        setChosen(id)
-        if (space) rememberBoard(user, workspace, { space: space.id, board: id })
+        if (space) pick(space.id, id)
       }}
       loading={loading}
       filters={filters}
@@ -157,7 +194,7 @@ export function BoardsPage({ workspace, user, open }: { workspace: number; user?
             space={space}
             canWrite={canWrite && !board.archived_at}
             recheckAccess={spaces.reload}
-            openCard={board.id === target?.board ? target.card : undefined}
+            openCard={board.id === link?.board ? link.card : undefined}
             header={header}
             notices={notices}
           />
@@ -201,8 +238,7 @@ export function BoardsPage({ workspace, user, open }: { workspace: number; user?
             url={base}
             onCreated={(b) => {
               setAdding(false)
-              setChosen(b.id)
-              rememberBoard(user, workspace, { space: b.space_id, board: b.id })
+              pick(b.space_id, b.id)
               boards.reload()
             }}
             onCancel={() => setAdding(false)}

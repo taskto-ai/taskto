@@ -68,7 +68,7 @@ function Section({ route, me, workspace, conversationNavigation }: SectionProps)
     case 'boards':
       return (
         <BoardsPage
-          key={`${me.user.id}:${route.workspace}:${route.item ?? ''}`}
+          key={`${me.user.id}:${route.workspace}`}
           workspace={route.workspace}
           user={me.user.id}
           open={route.item}

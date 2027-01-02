@@ -3,6 +3,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError } from './api'
 import { withOperation } from './apps/operations'
+import { lastBoard, rememberBoard } from './boards/lastBoard'
 import {
   claimDrafts,
   draftKey,
@@ -52,6 +53,16 @@ test("signing one account out forgets that account's kept attachments and no oth
   forgetDraftsOf(1)
   expect(readState(mine)).toBeNull()
   expect(readState('taskto:attachments:2:/api/workspaces/1/conversations/5')).toBe('[]')
+})
+
+test("signing one account out forgets that account's last boards and no other's", () => {
+  rememberBoard(1, 1, { space: 3, board: 7 })
+  rememberBoard(1, 2, { space: 5 })
+  rememberBoard(2, 1, { space: 4 })
+  forgetDraftsOf(1)
+  expect(lastBoard(1, 1)).toBeUndefined()
+  expect(lastBoard(1, 2)).toBeUndefined()
+  expect(lastBoard(2, 1)).toEqual({ space: 4 })
 })
 
 async function tab() {

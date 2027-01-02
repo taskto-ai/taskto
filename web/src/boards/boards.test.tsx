@@ -3,7 +3,7 @@
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
-import { navigate } from '../router'
+import { navigate, parseRoute, usePath } from '../router'
 import { type Call, fakeFetch } from '../test/fakes'
 import { hueClass, labelHue } from '../ui/Label'
 import { BoardsPage } from './BoardsPage'
@@ -2617,4 +2617,29 @@ test('what is stored for the last board is read only when it is whole', () => {
   }
   localStorage.setItem('taskto:last-board:2:1', '{"space":3,"board":"7"}')
   expect(lastBoard(2, 1)).toEqual({ space: 3 })
+})
+
+function Addressed() {
+  const route = parseRoute(usePath())
+  return <BoardsPage workspace={1} user={2} open={route?.item} />
+}
+
+test('a space chosen over a linked board takes its place in the address, in the same history entry, and keeps the focus', async () => {
+  twoSpaces()
+  window.history.replaceState(null, '', '/w/1/boards/3:7')
+  const entries = window.history.length
+  render(<Addressed />)
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+  await choose(document.body, 'Switch board: Launch in Team', 'Personal')
+  await screen.findByRole('heading', { level: 1, name: 'Personal' })
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Switch board' })))
+  expect(window.location.pathname).toBe('/w/1/boards/4')
+  expect(window.history.length).toBe(entries)
+  cleanup()
+  render(<Addressed />)
+  await screen.findByRole('heading', { level: 1, name: 'Personal' })
+  act(() => navigate('/w/1/boards/3:7'))
+  await screen.findByRole('heading', { level: 1, name: 'Launch' })
+  act(() => navigate('/w/1/boards/4'))
+  await screen.findByRole('heading', { level: 1, name: 'Personal' })
 })
