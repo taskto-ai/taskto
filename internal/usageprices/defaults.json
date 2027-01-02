@@ -1,6 +1,6 @@
 {
   "currency": "USD",
-  "checked": "2026-12-22",
+  "checked": "2027-01-01",
   "sources": {
     "claude": "https://platform.claude.com/docs/en/about-claude/pricing",
     "codex": "https://developers.openai.com/api/docs/pricing",
