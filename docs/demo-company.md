@@ -25,6 +25,7 @@ or contacts the server. Choose one of the two ways in.
 **On a server that is in use**, the company gets a workspace of its own beside the others:
 
 1. Create a new workspace named exactly `Alderfrost Kitchen Services`, and leave it empty.
+   If only the final "s" is missing, the loader corrects the name once it has checked the rest.
 2. In it, invite `maya@alderfrost.example` as an **admin**, and copy the link.
 3. Save the link in a file, and run:
 
