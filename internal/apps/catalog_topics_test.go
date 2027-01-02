@@ -38,6 +38,10 @@ func TestEveryRuleOfTheCatalogIsReachableThroughAppCatalog(t *testing.T) {
 		"Icons: an Icon's name":           "icons",
 		"Photos: a collection field":      "capture",
 		"Capture fields: a \"location\"":  "capture",
+		"A calculated field is a number":  "calculations",
+		"The server alone works it out":   "calculations",
+		"Show it in a form with a Text":   "calculations",
+		"Publishing a new or changed":     "calculations",
 	}
 	ref, err := Reference()
 	if err != nil {

@@ -4,13 +4,15 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { expect, test } from 'vitest'
+import { CALCULATED_FIELD } from './CalculatedField'
 import { COMPONENTS, catalogCapabilities, FUNCTIONS } from './capabilities'
 import { APPS_CATALOG_ID, appsCatalog } from './catalog'
 
 test('the names are the catalog’s components and functions', () => {
-  expect([...COMPONENTS].sort()).toEqual([...appsCatalog.components.keys()].sort())
+  const declared = [...appsCatalog.components.keys()].filter((name) => name !== CALCULATED_FIELD)
+  expect([...COMPONENTS].sort()).toEqual(declared.sort())
   expect([...FUNCTIONS].sort()).toEqual([...appsCatalog.functions.keys()].sort())
-  for (const name of appsCatalog.components.keys()) expect(catalogCapabilities.has(`component.${name}`)).toBe(true)
+  for (const name of declared) expect(catalogCapabilities.has(`component.${name}`)).toBe(true)
 })
 
 const src = resolve(__dirname, '..')

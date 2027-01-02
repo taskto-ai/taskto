@@ -2,6 +2,7 @@ import type { ContractField, IntegrationContract } from '../api'
 import { byPlace } from '../byPlace'
 import { type Format, has, type Key, useFormat, useT } from '../i18n'
 import { Disclosure } from '../ui/Disclosure'
+import { calculationText } from './calculationText'
 import { ruleText, valueText } from './effectLines'
 import './Integrations.css'
 
@@ -24,7 +25,13 @@ function setLine(t: Translate, f: Format, set: IntegrationContract['handlers'][n
 function fieldRules(t: Translate, f: Format, field: ContractField): string[] {
   const typeKey = `apps.fieldType.${field.type}`
   const rules = [has(typeKey) ? t(typeKey as Key) : field.type]
-  if (field.required) rules.push(t('apps.integrations.contract.constraint.required'))
+  if (field.calculation)
+    rules.push(
+      t('apps.integrations.contract.constraint.calculated', {
+        rule: calculationText(field.calculation, t, (name) => quoted(t, name)),
+      }),
+    )
+  else if (field.required) rules.push(t('apps.integrations.contract.constraint.required'))
   else if (field.required_when)
     rules.push(t('apps.integrations.contract.constraint.requiredWhen', { rule: ruleText(field.required_when, f) }))
   else rules.push(t('apps.integrations.contract.constraint.optional'))

@@ -3,11 +3,13 @@
     "migration": {
       "title": "Esta publicação pode mudar como o app trata os dados",
       "intro": "Nada é apagado nem reescrito, mas o app no ar pode tratar linhas guardadas de outro jeito. Toda mudança que poderia afetar uma linha é listada.",
+      "introCalculated": "Quase tudo deixa as linhas guardadas como estão: nada é apagado, e só um campo que passa a ser calculado tem os valores trocados. Toda mudança que poderia afetar uma linha é listada.",
       "field_removed": "“{field}” foi removido. As linhas que têm um valor nele, se houver, continuam com ele guardado, sem aparecer.",
       "field_type_changed": "“{field}” muda de tipo. As linhas que têm um valor nele, se houver, continuam com ele guardado, mas ele não aparece.",
       "field_required": "“{field}” passa a ser obrigatório. As linhas que não têm valor, se houver, serão recusadas quando forem alteradas.",
       "field_narrowed": "Os limites ou as opções de “{field}” mudam e podem recusar valores que as linhas guardadas têm.",
       "field_required_when": "“{field}” passa a ser obrigatório sob uma condição. As linhas que a atendem e não têm o campo, se houver, serão recusadas quando forem alteradas.",
+      "field_calculated": "“{field}” passa a ser calculado, ou é calculado de outro jeito. O valor que cada linha tem nele é trocado pelo calculado, ou removido quando um campo que ele lê está vazio.",
       "confirm": "Entendo essas mudanças",
       "publish": "Publicar com essas mudanças"
     }

@@ -896,6 +896,11 @@ func (d Definition) fieldsModel() map[string]any {
 				continue
 			}
 			info = map[string]any{"max_length": cmpOr(f.MaxLength, DefaultMaxLength)}
+		case TypeNumber:
+			if !f.calculated() {
+				continue
+			}
+			info = map[string]any{"calculation": f.Calculation}
 		case TypeChoice:
 			options := make([]any, len(f.Options))
 			for i, o := range f.Options {

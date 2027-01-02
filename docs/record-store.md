@@ -203,6 +203,7 @@ data model, with the scope `all`:
 | `string` | `string`, `max` its `max_length` (1000 by default) | trimming, an empty text as no value |
 | `barcode` | `string`, `max` its `max_length` | its `format` and check digit |
 | `number` | `number`, its `min` and `max` (a bound beyond ±2^53−1 is left out, so a valid app always maps) | text read as a number, a bound beyond ±2^53−1 |
+| a calculated `number` | `number`, never required | its `calculation`: the apps work the value out before every write |
 | `boolean`, `date` | the same type | `"true"` and `"false"` read as booleans |
 | `time` | `time` | |
 | `choice` | `string` with its `options` | `option_labels`, a one-item list read as its item |

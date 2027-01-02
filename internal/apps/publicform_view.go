@@ -21,6 +21,7 @@ type FormField struct {
 	Max          *float64          `json:"max,omitempty"`
 	Options      []string          `json:"options,omitempty"`
 	OptionLabels map[string]string `json:"option_labels,omitempty"`
+	Calculation  *Calculation      `json:"calculation,omitempty"`
 }
 
 type PublicFormView struct {
@@ -48,6 +49,9 @@ func (s *Service) PublicFormTx(ctx context.Context, tx *sql.Tx, spaceID, appID i
 	}
 	for _, f := range spec.Fields {
 		view.Fields = append(view.Fields, FormField{Name: f.Name, Type: f.Type, Required: f.Required, MaxLength: f.MaxLength, Min: f.Min, Max: f.Max, Options: f.Options, OptionLabels: f.OptionLabels})
+	}
+	for _, f := range spec.Shown {
+		view.Fields = append(view.Fields, FormField{Name: f.Name, Type: f.Type, Calculation: f.Calculation})
 	}
 	return view, nil
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"slices"
 	"strconv"
 	"time"
 
@@ -160,6 +161,69 @@ func (a AppRecords) Update(ctx context.Context, id, version int64, raw string, w
 		raw, a.version, version, by.at, by.user, by.via, by.token, by.action, by.system, by.effect, id, a.collection, version-1)
 }
 
+type AppUpdate struct {
+	ID      int64  `json:"id"`
+	Version int64  `json:"version"`
+	Data    string `json:"data"`
+}
+
+const appUpdateBatch = 500
+
+func (a AppRecords) UpdateAll(ctx context.Context, updates []AppUpdate, w AppWrite) error {
+	by, err := a.by(ctx, w)
+	if err != nil {
+		return err
+	}
+	for batch := range slices.Chunk(updates, appUpdateBatch) {
+		if err := a.updateBatch(ctx, batch, by); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a AppRecords) updateBatch(ctx context.Context, batch []AppUpdate, by who) error {
+	size := 0
+	for _, u := range batch {
+		size += 2 * len(u.Data)
+	}
+	if err := a.reserved(size); err != nil {
+		return err
+	}
+	list, err := json.Marshal(batch)
+	if err != nil {
+		return err
+	}
+	res, err := a.tx.ExecContext(ctx, `UPDATE records SET data = u.value ->> '$.data', declared = ?, version = u.value ->> '$.version', updated_at = ?,
+		updated_by = ?, updated_via = ?, updated_token = ?, updated_action = ?, updated_system = ?, updated_effect = ?
+		FROM json_each(?) u
+		WHERE records.id = u.value ->> '$.id' AND +records.collection_id = ? AND +records.version = (u.value ->> '$.version') - 1 AND +records.deleted_at IS NULL`,
+		a.version, by.at, by.user, by.via, by.token, by.action, by.system, by.effect, string(list), a.collection)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != int64(len(batch)) {
+		return ErrRecordNotFound
+	}
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO record_history
+		(record_id, collection_id, op, data, version, created_by, actor, via, token, action, system, effect, publication, at)
+		SELECT r.id, r.collection_id, 'update', r.data, r.version, r.created_by, ?, ?, ?, ?, ?, ?, ?, ?
+		FROM json_each(?) u CROSS JOIN records r ON r.id = u.value ->> '$.id'`,
+		by.user, by.via, by.token, by.action, by.system, by.effect, by.publication, by.at, string(list)); err != nil {
+		return err
+	}
+	for _, u := range batch {
+		if u.Version > MaxRevisions {
+			if err := trimHistory(ctx, a.tx, a.collection, u.ID, u.Version); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (a AppRecords) Delete(ctx context.Context, id, version int64, w AppWrite) error {
 	by, err := a.by(ctx, w)
 	if err != nil {
@@ -172,22 +236,34 @@ func (a AppRecords) Delete(ctx context.Context, id, version int64, w AppWrite) e
 }
 
 func (a AppRecords) Restore(ctx context.Context, id, version int64, w AppWrite) error {
-	by, err := a.by(ctx, w)
-	if err != nil {
-		return err
-	}
 	raw, err := a.current(ctx, id, version, true)
 	if err != nil {
 		return err
 	}
-	if err := a.reserved(len(raw)); err != nil {
+	return a.RestoreAs(ctx, id, version, raw, w)
+}
+
+func (a AppRecords) RestoreAs(ctx context.Context, id, version int64, raw string, w AppWrite) error {
+	by, err := a.by(ctx, w)
+	if err != nil {
 		return err
 	}
-	return a.changed(ctx, id, version, "restore", by, `UPDATE records SET version = ?, deleted_at = NULL, deleted_by = NULL,
+	old, err := a.current(ctx, id, version, true)
+	if err != nil {
+		return err
+	}
+	size := len(raw)
+	if raw != old {
+		size = 2 * len(raw)
+	}
+	if err := a.reserved(size); err != nil {
+		return err
+	}
+	return a.changed(ctx, id, version, "restore", by, `UPDATE records SET declared = CASE WHEN data = ? THEN declared ELSE ? END, data = ?, version = ?, deleted_at = NULL, deleted_by = NULL,
 		deleted_via = NULL, deleted_token = NULL, deleted_action = NULL, updated_at = ?,
 		updated_by = ?, updated_via = ?, updated_token = ?, updated_action = ?, updated_system = ?, updated_effect = ?
 		WHERE id = ? AND collection_id = ? AND version = ? AND deleted_at IS NOT NULL RETURNING created_by, data`,
-		version, by.at, by.user, by.via, by.token, by.action, by.system, by.effect, id, a.collection, version-1)
+		raw, a.version, raw, version, by.at, by.user, by.via, by.token, by.action, by.system, by.effect, id, a.collection, version-1)
 }
 
 func (a AppRecords) changed(ctx context.Context, id, version int64, op string, by who, query string, args ...any) error {

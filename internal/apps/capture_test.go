@@ -673,7 +673,7 @@ func TestTypeChangesIntoCapturedFieldsAreAcknowledged(t *testing.T) {
 			next := Collection{Fields: []Field{{Name: "x", Type: into}}}
 			want := []SchemaChange{{ChangeFieldTypeChanged, "x"}}
 			for _, blind := range []bool{true, false} {
-				if got := breakingChanges(&live, next, nil, blind); !slices.Equal(got, want) {
+				if got := breakingChanges(&live, next, nil, nil, blind); !slices.Equal(got, want) {
 					t.Errorf("%s to %s, blind %v: %v", from, into, blind, got)
 				}
 			}
@@ -681,7 +681,7 @@ func TestTypeChangesIntoCapturedFieldsAreAcknowledged(t *testing.T) {
 	}
 	live := Collection{Fields: []Field{{Name: "x", Type: TypeString}}}
 	next := Collection{Fields: []Field{{Name: "x", Type: TypeNumber}}}
-	if got := breakingChanges(&live, next, nil, false); len(got) != 0 {
+	if got := breakingChanges(&live, next, nil, nil, false); len(got) != 0 {
 		t.Errorf("string to number with no rows: %v", got)
 	}
 }

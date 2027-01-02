@@ -1129,7 +1129,7 @@
   },
   {
     "name": "app_catalog",
-    "description": "What a personal app may be made of: the components and their props, the functions, the collection's field types, the actions, the rules and example apps. Read it before create_app or update_app. The rules of features not every app uses (series and Chart, effects and reminders, contributions, Icon, photo, location, signature and barcode fields) are in topics: call again with that topic before using one.",
+    "description": "What a personal app may be made of: the components and their props, the functions, the collection's field types, the actions, the rules and example apps. Read it before create_app or update_app. The rules of features not every app uses (series and Chart, effects and reminders, contributions, Icon, calculated fields, photo, location, signature and barcode fields) are in topics: call again with that topic before using one.",
     "read_only": true,
     "class": "read",
     "grant": "apps",
@@ -1138,7 +1138,7 @@
       "properties": {
         "topic": {
           "type": "string",
-          "enum": ["capture", "contributions", "effects", "icons", "kanban", "series"],
+          "enum": ["calculations", "capture", "contributions", "effects", "icons", "kanban", "series"],
           "description": "omit for the catalog; a topic's name returns only that feature's rules"
         }
       },
@@ -1370,7 +1370,7 @@
             "definition_version": {
               "type": "integer",
               "minimum": 1,
-              "description": "the version of the definition's format; leave it out for the current one, 4. A definition that says 1 can't use screens, time, choice, attachment, location, signature or barcode fields, rules or navigation; one that says 1 or 2 can't use integrations or the create_payment_link effect; one that says 1, 2 or 3 can't declare schedules"
+              "description": "the version of the definition's format; leave it out for the current one, 6. A definition that says 1 can't use screens, time, choice, attachment, location, signature or barcode fields, rules or navigation; one that says 1 or 2 can't use integrations or the create_payment_link effect; one that says 1, 2 or 3 can't declare schedules; one that says 1 to 5 can't have a calculated field"
             },
             "requires": {
               "type": "array",
@@ -1522,6 +1522,32 @@
                       "editable": {
                         "type": "boolean",
                         "description": "location and signature fields: let a stored value be changed later; by default it can't be"
+                      },
+                      "calculation": {
+                        "type": "object",
+                        "description": "number fields: the server works the value out from other number fields of the same record, on every write, and ignores any value sent for it. Read app_catalog's calculations topic first. Not with required, required_when, min or max",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "enum": ["add", "subtract", "multiply"],
+                            "description": "subtract takes every later field from the first"
+                          },
+                          "fields": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 8,
+                            "items": { "type": "string" },
+                            "description": "number fields of this collection; a calculated one only if it is declared earlier"
+                          },
+                          "decimals": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 6,
+                            "description": "decimal places of the result, rounded half away from zero"
+                          }
+                        },
+                        "required": ["op", "fields", "decimals"],
+                        "additionalProperties": false
                       },
                       "min": {
                         "type": "number",
@@ -2031,7 +2057,7 @@
             "definition_version": {
               "type": "integer",
               "minimum": 1,
-              "description": "the version of the definition's format; leave it out for the current one, 4. A definition that says 1 can't use screens, time, choice, attachment, location, signature or barcode fields, rules or navigation; one that says 1 or 2 can't use integrations or the create_payment_link effect; one that says 1, 2 or 3 can't declare schedules"
+              "description": "the version of the definition's format; leave it out for the current one, 6. A definition that says 1 can't use screens, time, choice, attachment, location, signature or barcode fields, rules or navigation; one that says 1 or 2 can't use integrations or the create_payment_link effect; one that says 1, 2 or 3 can't declare schedules; one that says 1 to 5 can't have a calculated field"
             },
             "requires": {
               "type": "array",
@@ -2183,6 +2209,32 @@
                       "editable": {
                         "type": "boolean",
                         "description": "location and signature fields: let a stored value be changed later; by default it can't be"
+                      },
+                      "calculation": {
+                        "type": "object",
+                        "description": "number fields: the server works the value out from other number fields of the same record, on every write, and ignores any value sent for it. Read app_catalog's calculations topic first. Not with required, required_when, min or max",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "enum": ["add", "subtract", "multiply"],
+                            "description": "subtract takes every later field from the first"
+                          },
+                          "fields": {
+                            "type": "array",
+                            "minItems": 2,
+                            "maxItems": 8,
+                            "items": { "type": "string" },
+                            "description": "number fields of this collection; a calculated one only if it is declared earlier"
+                          },
+                          "decimals": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 6,
+                            "description": "decimal places of the result, rounded half away from zero"
+                          }
+                        },
+                        "required": ["op", "fields", "decimals"],
+                        "additionalProperties": false
                       },
                       "min": {
                         "type": "number",

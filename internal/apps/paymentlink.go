@@ -344,10 +344,14 @@ func paymentMoneyKept(ctx context.Context, tx *sql.Tx, payments paylink.Opener, 
 		if err := json.Unmarshal([]byte(raw), &data); err != nil {
 			return err
 		}
+		settled, err := next.Collection.settle(data)
+		if err != nil {
+			return err
+		}
 		for _, f := range locked[id] {
 			e := Effect{Kind: EffectCreatePaymentLink, AmountField: f.Amount, CurrencyField: f.Currency}
 			wasAmount, wasCode := e.moneyOf(live.Collection, data)
-			nowAmount, nowCode := e.moneyOf(next.Collection, data)
+			nowAmount, nowCode := e.moneyOf(next.Collection, settled)
 			field := ""
 			if wasAmount != nowAmount {
 				field = f.Amount

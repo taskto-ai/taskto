@@ -13,6 +13,7 @@ import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { AppView } from './AppView'
+import { CALCULATED_FIELD } from './CalculatedField'
 import { appsCatalog, catalogCapabilities, DEFINITION_VERSION } from './catalog'
 import { cancelDelete, confirmDelete, DELETE_QUESTION } from './confirmDelete.testing'
 import { forgetOperations } from './operations'
@@ -550,6 +551,7 @@ test('the catalog is the one the server checks apps against', () => {
   expect(appsCatalog.id).toBe(goCatalog.id)
   const components: Record<string, string[]> = {}
   for (const [name, api] of appsCatalog.components) {
+    if (name === CALCULATED_FIELD) continue
     components[name] = Object.keys((api.schema as z.AnyZodObject).shape).sort()
   }
   expect(components).toEqual(goCatalog.components)

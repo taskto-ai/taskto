@@ -53,6 +53,9 @@ func (d Definition) checkWrites(fields map[string]Field) error {
 			if _, ok := fields[field]; !ok {
 				return invalidf("actions: %q: writes names %q, which is not a field", name, field)
 			}
+			if fields[field].calculated() {
+				return invalidf("actions: %q: writes names %q, which the server works out", name, field)
+			}
 			if seen[field] {
 				return invalidf("actions: %q: writes names %q twice", name, field)
 			}

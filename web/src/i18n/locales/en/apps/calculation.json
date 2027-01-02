@@ -1,0 +1,13 @@
+{
+  "apps": {
+    "calculation": {
+      "hint": "Calculated. It can’t be typed.",
+      "add": "{a} + {b}",
+      "subtract": "{a} − {b}",
+      "multiply": "{a} × {b}",
+      "rule_one": "{expression}, rounded to {count} decimal place",
+      "rule_other": "{expression}, rounded to {count} decimal places",
+      "typed": "{type}, calculated: {rule}"
+    }
+  }
+}

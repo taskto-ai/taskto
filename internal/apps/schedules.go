@@ -77,6 +77,9 @@ func (d Definition) checkSchedules(out Definition, dateOfNextRun bool) (map[stri
 			if !scheduledType(f.Type) {
 				return nil, invalidf("schedules: %q: %q is a %s: only a person can capture one", name, field, f.Type)
 			}
+			if f.calculated() {
+				return nil, invalidf("schedules: %q: %q is worked out by the server: leave it out of values", name, field)
+			}
 		}
 		seen := make(map[string]bool, len(sch.TodayFields))
 		for _, field := range sch.TodayFields {

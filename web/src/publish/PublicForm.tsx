@@ -26,6 +26,7 @@ function surface(catalogId: string, form: PublicFormView, draft: Answers): unkno
       {
         required: f.required,
         editable: false,
+        ...(f.calculation ? { calculation: f.calculation } : {}),
         ...(f.type === 'string' && f.max_length ? { max_length: f.max_length } : {}),
         ...(f.type === 'choice'
           ? { options: (f.options ?? []).map((o) => ({ value: o, label: f.option_labels?.[o] ?? o })) }
@@ -95,7 +96,9 @@ export function PublicForm({
         setPending(true)
         const context = (action.context ?? {}) as Answers
         const values = Object.fromEntries(
-          form.fields.filter((f) => context[f.name] !== undefined).map((f) => [f.name, context[f.name]]),
+          form.fields
+            .filter((f) => !f.calculation && context[f.name] !== undefined)
+            .map((f) => [f.name, context[f.name]]),
         )
         const controller = new AbortController()
         running.current = controller

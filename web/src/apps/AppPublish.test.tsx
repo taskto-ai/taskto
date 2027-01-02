@@ -108,6 +108,18 @@ test('what it can read names a field by the label its screen gives it, and by it
   expect(keyed).toContain('Site or item (')
 })
 
+test('what it can read says what a calculated field is calculated from, by the labels of the screen', () => {
+  const draft = structuredClone(expenses.definition) as unknown as AppDraft
+  draft.collection?.fields.push({
+    name: 'double',
+    type: 'number',
+    calculation: { op: 'add', fields: ['amount', 'amount'], decimals: 0 },
+  })
+  panel(draft)
+  const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''
+  expect(read).toContain('double (number, calculated: Amount + Amount, rounded to 0 decimal places)')
+})
+
 test('what it can read keeps each screen’s form labels with that screen’s own submissions', () => {
   panel(structuredClone(twoScreens) as unknown as AppDraft)
   const read = screen.getByText(/^It reads and keeps records with these fields/).textContent ?? ''

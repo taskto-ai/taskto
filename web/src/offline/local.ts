@@ -1,4 +1,5 @@
 import { ApiError, type OfflineApp } from '../api'
+import { type Calculation, calculate, calculatedFields } from '../apps/calculations'
 import { holds, type Rule } from '../apps/rules'
 import { isCalendarDate, isInMonth } from './dates'
 import { type ChangeKind, type Download, kindOf, type OutboxItem } from './store'
@@ -8,6 +9,7 @@ import { type Today, todayIn } from './today'
 type Definition = OfflineApp['definition']
 type Field = Definition['collection']['fields'][number] & {
   required_when?: Rule
+  calculation?: Calculation
   max_files?: number
   max_bytes?: number
   format?: string
@@ -27,11 +29,26 @@ export function parseInsert(def: Definition, context: Record<string, unknown>): 
     if (!byName.has(name)) throw refused('bad_request', { field: name })
   }
   for (const f of fields) {
+    if (f.calculation) continue
     const v = parseField(f, context[f.name])
     if (v !== undefined) values[f.name] = v
   }
-  requireFields(def, values)
-  return values
+  const settled = settle(def, values)
+  requireFields(def, settled)
+  return settled
+}
+
+export function settle(def: Definition, values: Record<string, unknown>): Record<string, unknown> {
+  const calculated = calculatedFields(def.collection.fields)
+  if (calculated.length === 0) return values
+  const { values: results, refusals } = calculate(calculated, values)
+  if (refusals.length > 0) {
+    const [{ field, code, limit }] = refusals
+    throw refused(code, { field, [code === 'app_field_too_large' ? 'max' : 'min']: limit })
+  }
+  const out = { ...values }
+  for (const { name } of calculated) delete out[name]
+  return Object.assign(out, Object.fromEntries(results))
 }
 
 export function requireFields(def: Definition, values: Record<string, unknown>): void {
@@ -51,6 +68,7 @@ export function parseUpdate(def: Definition, context: Record<string, unknown>): 
     if (name === 'id') continue
     const f = byName.get(name)
     if (!f) throw refused('bad_request', { field: name })
+    if (f.calculation) continue
     changes[name] = parseField(f, raw) ?? null
   }
   return changes
@@ -72,8 +90,9 @@ export function applyUpdate(
     if (v === null) delete merged[k]
     else merged[k] = v
   }
-  requireFields(def, merged)
-  return merged
+  const settled = settle(def, merged)
+  requireFields(def, settled)
+  return settled
 }
 
 export function parseField(f: Field, raw: unknown): unknown {
@@ -286,10 +305,15 @@ function overlay(def: Definition, items: Item[], q: OutboxItem, kind: ChangeKind
   } catch {
     return items
   }
-  const next: Item = { ...items[at] }
+  let next: Item = { ...items[at] }
   for (const [k, v] of Object.entries(changes)) {
     if (v === null) delete next[k]
     else next[k] = v
+  }
+  try {
+    next = settle(def, next)
+  } catch {
+    return items
   }
   if (q.state === 'synced') {
     delete next._revision

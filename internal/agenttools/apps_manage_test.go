@@ -344,6 +344,7 @@ func TestGalleryToolsRespectWriteAccessAndCreateDraft(t *testing.T) {
 	}
 	gallery := toolGallery{}
 	for _, tpl := range all {
+		tpl.TemplateVersion = apps.TemplateVersion
 		raw, err := json.Marshal(tpl)
 		if err != nil {
 			t.Fatal(err)

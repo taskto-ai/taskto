@@ -48,11 +48,11 @@ func SampleRows(c Collection) []Row {
 	for n := 1; n <= sampleRowCount; n++ {
 		data := map[string]any{}
 		for _, f := range c.Fields {
-			if v, ok := sampleValue(f, n); ok {
+			if v, ok := sampleValue(f, n); ok && !f.calculated() {
 				data[f.Name] = v
 			}
 		}
-		if c.Fits(data) == nil {
+		if data, err := c.Merge(nil, data); err == nil {
 			rows = append(rows, Row{ID: int64(len(rows) + 1), Revision: 1, Data: data})
 		}
 	}
@@ -198,14 +198,15 @@ func simulate(def Definition, rows []Row, ch Change) ([]Row, error) {
 		if len(rows) >= previewMaxRows {
 			return nil, previewFull()
 		}
-		if err := def.Collection.forPreview().Fits(ch.Data); err != nil {
+		row, err := def.Collection.forPreview().Merge(nil, ch.Data)
+		if err != nil {
 			return nil, err
 		}
 		var id int64
 		for _, r := range rows {
 			id = max(id, r.ID)
 		}
-		return append(append([]Row{}, rows...), Row{ID: id + 1, Revision: 1, Data: declared(def, ch.Data)}), nil
+		return append(append([]Row{}, rows...), Row{ID: id + 1, Revision: 1, Data: declared(def, row)}), nil
 	case ActionUpdate, ActionDelete:
 		cur, ok := findRow(rows, ch.ID)
 		if !ok {
@@ -263,8 +264,8 @@ func previewRows(def Definition, given []PreviewRow) ([]Row, error) {
 			return nil, invalidf("a preview's rows each have an id and a revision, from 1, and an id of their own")
 		}
 		seen[g.ID] = true
-		data := withoutPhotos(def, declared(def, g.Data))
-		if err := def.Collection.forPreview().Fits(data); err != nil {
+		data, err := def.Collection.forPreview().Merge(nil, withoutPhotos(def, declared(def, g.Data)))
+		if err != nil {
 			return nil, err
 		}
 		rows = append(rows, Row{ID: g.ID, Revision: g.Revision, Data: data})

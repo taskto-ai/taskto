@@ -12,6 +12,7 @@ import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { EffectPreview } from './AppEffects'
+import { keepCalculated, markCalculated } from './CalculatedField'
 import { appsCatalog, unsupportedBy } from './catalog'
 import { confirmedBy } from './confirmList'
 import { escapeText } from './escapeText'
@@ -120,17 +121,21 @@ export function AppView({
     let applied = 0
     let confirmed: string[] = []
     let watched: SurfaceModel<ReactCatalogComponent> | undefined
-    const watchSize = (surface: SurfaceModel<ReactCatalogComponent> | undefined) => {
+    let stopCalculating = () => {}
+    const watch = (surface: SurfaceModel<ReactCatalogComponent> | undefined) => {
       if (surface === watched) return
       watched = surface
       setCutShort(false)
+      stopCalculating()
+      stopCalculating = surface ? keepCalculated(surface.dataModel) : () => {}
       surface?.onError.subscribe((e) => {
         if (e.code !== 'MAX_NODES_EXCEEDED') return
         queueMicrotask(() => live && surface === watched && setCutShort(true))
       })
     }
     const ask = () => ++asked
-    const apply = (messages: unknown[], at: number) => {
+    const apply = (answer: unknown[], at: number) => {
+      const messages = markCalculated(answer, processor.model.surfacesMap.get(surfaceId)?.dataModel.get('/_fields'))
       const current = processor.model.surfacesMap.get(surfaceId)?.dataModel.get(SOURCES_KEY)
       const kept = at < applied && current !== undefined ? structuredClone(current) : undefined
       const redrawn =
@@ -147,7 +152,7 @@ export function AppView({
       }
       applied = Math.max(applied, at)
       if (!live) return
-      watchSize(processor.model.surfacesMap.get(surfaceId))
+      watch(processor.model.surfacesMap.get(surfaceId))
       setSurface(processor.model.surfacesMap.get(surfaceId) ?? null)
     }
     const withRevision = (action: ActionPayload): ActionPayload => {
@@ -279,6 +284,7 @@ export function AppView({
       .catch((e: unknown) => live && setError(errorText(e)))
     return () => {
       live = false
+      stopCalculating()
       dismissConfirmRef.current()
       stopPolling()
     }

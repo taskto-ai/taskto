@@ -308,14 +308,28 @@ func (s *Service) restoreRecord(ctx context.Context, sp access.Space, a Actor, a
 			}
 			return e
 		}
-		if err := def.Collection.Fits(fields); err != nil {
+		next, err := def.Collection.settle(fields)
+		if err != nil {
 			return err
+		}
+		if err := def.Collection.Fits(next); err != nil {
+			return err
+		}
+		if !sameValue(fields, next) {
+			if err := paymentMoneyLocked(ctx, tx, s.platform.Payments, appID, id, def, fields, next); err != nil {
+				return err
+			}
+			raw, err := json.Marshal(next)
+			if err != nil {
+				return err
+			}
+			data = string(raw)
 		}
 		recs, err := s.records(ctx, tx, appID)
 		if err != nil {
 			return err
 		}
-		if err := recs.Restore(ctx, id, revision+1, byPerson(now(), a, "")); err != nil {
+		if err := recs.RestoreAs(ctx, id, revision+1, data, byPerson(now(), a, "")); err != nil {
 			return err
 		}
 		if err := s.syncRecordReminders(ctx, tx, appID, id); err != nil {

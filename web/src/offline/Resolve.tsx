@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, errorText } from '../api'
+import { calculate, calculatedFields, withCalculated } from '../apps/calculations'
 import { draftFieldLabels } from '../apps/draftLabels'
 import { optionLabel } from '../apps/RecordParts'
 import { type Format, useFormat, useT } from '../i18n'
@@ -286,7 +287,7 @@ export function Resolve({
           )}
           <ChangeSummary
             fields={fields}
-            changed={kind === 'insert' ? stripId(item.action.context) : changed}
+            changed={kind === 'insert' ? withCalculated(fields, stripId(item.action.context)) : changed}
             f={f}
             labelOf={labelOf}
           />
@@ -380,7 +381,15 @@ function ConflictTable({
   const original = item.original ?? {}
   const server = fieldsOf(current)
   const del = kindOf(item) === 'delete'
-  const shown = fields.filter((field) => field.name in changed || !same(original[field.name], server[field.name]))
+  const applied = withCalculated(fields, { ...original, ...changed })
+  const mineOf = (field: Field) =>
+    field.calculation ? applied[field.name] : field.name in changed ? changed[field.name] : original[field.name]
+  const shown = fields.filter(
+    (field) =>
+      field.name in changed ||
+      !same(original[field.name], server[field.name]) ||
+      (!del && !same(original[field.name], mineOf(field))),
+  )
   return (
     <table className="ui-resolve-table" {...as('table')}>
       <thead {...as('rowgroup')}>
@@ -415,11 +424,7 @@ function ConflictTable({
               {del ? (
                 <span className="ui-resolve-empty">{t('offline.resolve.deletedMark')}</span>
               ) : (
-                <ValueText
-                  value={field.name in changed ? changed[field.name] : original[field.name]}
-                  f={f}
-                  field={field}
-                />
+                <ValueText value={mineOf(field)} f={f} field={field} />
               )}
             </td>
             <td {...as('cell')} data-label={t('offline.resolve.column.server')}>
@@ -480,6 +485,7 @@ function EditForm({
   labelOf: (field: string) => string
 }) {
   const t = useT()
+  const f = useFormat()
   const uid = useId()
   const [edits, setEdits] = useState<Record<string, unknown>>({})
   const form = Object.fromEntries(
@@ -487,6 +493,11 @@ function EditForm({
       .filter((x) => x.type !== 'attachment')
       .map((x) => [x.name, x.name in edits ? edits[x.name] : (initial[x.name] ?? (x.type === 'boolean' ? false : ''))]),
   )
+  const results = calculate(calculatedFields(fields), form).values
+  const resultText = (name: string) => {
+    const n = results.get(name)
+    return n === undefined ? '' : f.number(n)
+  }
   const set = (name: string, value: unknown) => setEdits((prev) => ({ ...prev, [name]: value }))
   return (
     <form
@@ -503,7 +514,16 @@ function EditForm({
       {fields
         .filter((x) => x.type !== 'attachment')
         .map((x) =>
-          x.type === 'boolean' ? (
+          x.calculation ? (
+            <LabelledField
+              key={x.name}
+              id={`${uid}-${x.name}`}
+              label={labelOf(x.name)}
+              hint={t('apps.calculation.hint')}
+            >
+              <Input readOnly value={resultText(x.name)} />
+            </LabelledField>
+          ) : x.type === 'boolean' ? (
             <Checkbox
               key={x.name}
               label={labelOf(x.name)}

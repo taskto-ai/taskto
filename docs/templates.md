@@ -13,7 +13,8 @@ preview on sample data, a board picker if one is still needed, and the publish p
 who will be able to use the app and what it can read and change.
 
 The bundled files are in [`internal/apps/templates/`](../internal/apps/templates/): JSON with a
-`template_version`, an `id`, its own `version`, a `name`, a `description`, a
+`template_version` (`1`, or `2` when the definition has a calculated field, see
+[docs/gallery.md](gallery.md#the-catalog)), an `id`, its own `version`, a `name`, a `description`, a
 `recommended_space`, optional `roles` and the `definition`. A Go test checks every one against the
 catalog, so a template that doesn't validate fails the build. An installed template is in the installer's
 [language](#languages), English or Brazilian Portuguese. The API is in

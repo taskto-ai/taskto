@@ -75,9 +75,10 @@ const (
 	ChangeFieldRequired     = "field_required"
 	ChangeFieldNarrowed     = "field_narrowed"
 	ChangeFieldRequiredWhen = "field_required_when"
+	ChangeFieldCalculated   = "field_calculated"
 )
 
-var schemaChanges = []string{ChangeFieldRemoved, ChangeFieldTypeChanged, ChangeFieldRequired, ChangeFieldNarrowed, ChangeFieldRequiredWhen}
+var schemaChanges = []string{ChangeFieldRemoved, ChangeFieldTypeChanged, ChangeFieldRequired, ChangeFieldNarrowed, ChangeFieldRequiredWhen, ChangeFieldCalculated}
 
 type SchemaChange struct {
 	Change string `json:"change"`
@@ -321,13 +322,19 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 			base = &cur.liveDef.Collection
 		}
 		blind := acc.ReadRecords != access.ScopeAll
-		var rows []Row
+		if blind && checked.Collection.recalculatesFor(base) {
+			return forbidden(capReadRecords)
+		}
+		var rows, recalculated []Row
 		if !blind {
 			if rows, err = loadRows(ctx, tx, appID, everything); err != nil {
 				return err
 			}
 		}
-		if err := acknowledged(breakingChanges(base, checked.Collection, rows, blind), req.Acknowledge); err != nil {
+		if recalculated, err = checked.Collection.recalculated(rows); err != nil {
+			return err
+		}
+		if err := acknowledged(breakingChanges(base, checked.Collection, rows, recalculated, blind), req.Acknowledge); err != nil {
 			return err
 		}
 		if err := paymentMoneyKept(ctx, tx, s.platform.Payments, appID, cur.liveDef, checked); err != nil {
@@ -361,6 +368,9 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 			return err
 		}
 		if err := declareRecords(ctx, tx, appID, checked, a.UserID); err != nil {
+			return err
+		}
+		if err := s.recalculateRecords(ctx, tx, a, appID, rows, recalculated); err != nil {
 			return err
 		}
 		if err := s.syncAppReminders(ctx, tx, appID, 0); err != nil {
@@ -423,15 +433,18 @@ func (s *Service) rollbackApp(ctx context.Context, sp access.Space, a Actor, app
 		if err := s.checkDataSourceApprovals(ctx, tx, appID, *target.Definition); err != nil {
 			return err
 		}
+		var rows, recalculated []Row
 		if cur.liveDef == nil || !sameCollection(cur.liveDef.Collection, target.Definition.Collection) {
 			if acc.ReadRecords != access.ScopeAll {
 				return forbidden(capReadRecords)
 			}
-			rows, err := loadRows(ctx, tx, appID, everything)
-			if err != nil {
+			if rows, err = loadRows(ctx, tx, appID, everything); err != nil {
 				return err
 			}
-			if fields := misfits(target.Definition.Collection, rows); len(fields) > 0 {
+			if recalculated, err = target.Definition.Collection.recalculated(rows); err != nil {
+				return err
+			}
+			if fields := misfits(target.Definition.Collection, recalculated); len(fields) > 0 {
 				return &incompatibleError{fields: fields}
 			}
 		}
@@ -449,6 +462,9 @@ func (s *Service) rollbackApp(ctx context.Context, sp access.Space, a Actor, app
 			return err
 		}
 		if err := declareRecords(ctx, tx, appID, *target.Definition, a.UserID); err != nil {
+			return err
+		}
+		if err := s.recalculateRecords(ctx, tx, a, appID, rows, recalculated); err != nil {
 			return err
 		}
 		if err := s.syncAppReminders(ctx, tx, appID, 0); err != nil {
@@ -484,17 +500,45 @@ func holds(r Row, name string) bool {
 	return ok && v != nil
 }
 
-func breakingChanges(live *Collection, next Collection, rows []Row, blind bool) []SchemaChange {
+func breakingChanges(live *Collection, next Collection, rows, recalculated []Row, blind bool) []SchemaChange {
 	if live == nil {
 		return nil
 	}
 	var out []SchemaChange
 	anyRow := func(test func(Row) bool) bool { return blind || slices.ContainsFunc(rows, test) }
+	newlyRequired := func(was, f Field) bool {
+		if f.Required || f.RequiredWhen == nil {
+			return false
+		}
+		if blind {
+			return !sameRule(f.RequiredWhen, was.RequiredWhen)
+		}
+		for i, r := range rows {
+			if !holds(r, f.Name) && next.requires(f, recalculated[i].Data) && !live.requires(was, r.Data) {
+				return true
+			}
+		}
+		return false
+	}
+	replaced := func(name string) bool {
+		for i, r := range rows {
+			if holds(r, name) && !sameValue(r.Data[name], recalculated[i].Data[name]) {
+				return true
+			}
+		}
+		return false
+	}
 	for _, was := range live.Fields {
 		nf, kept := next.field(was.Name)
 		if !kept {
 			if anyRow(func(r Row) bool { return holds(r, was.Name) }) {
 				out = append(out, SchemaChange{ChangeFieldRemoved, was.Name})
+			}
+			continue
+		}
+		if nf.calculated() {
+			if replaced(was.Name) {
+				out = append(out, SchemaChange{ChangeFieldCalculated, was.Name})
 			}
 			continue
 		}
@@ -517,9 +561,7 @@ func breakingChanges(live *Collection, next Collection, rows []Row, blind bool) 
 		})) {
 			out = append(out, SchemaChange{ChangeFieldNarrowed, was.Name})
 		}
-		if !nf.Required && nf.RequiredWhen != nil && !sameRule(nf.RequiredWhen, was.RequiredWhen) && anyRow(func(r Row) bool {
-			return !holds(r, was.Name) && next.requires(nf, r.Data) && !live.requires(was, r.Data)
-		}) {
+		if newlyRequired(was, nf) {
 			out = append(out, SchemaChange{ChangeFieldRequiredWhen, was.Name})
 		}
 	}
@@ -530,7 +572,10 @@ func breakingChanges(live *Collection, next Collection, rows []Row, blind bool) 
 		if f.Required && anyRow(func(r Row) bool { return !holds(r, f.Name) }) {
 			out = append(out, SchemaChange{ChangeFieldRequired, f.Name})
 		}
-		if !f.Required && f.RequiredWhen != nil && anyRow(func(r Row) bool { return !holds(r, f.Name) && next.requires(f, r.Data) }) {
+		if f.calculated() && replaced(f.Name) {
+			out = append(out, SchemaChange{ChangeFieldCalculated, f.Name})
+		}
+		if newlyRequired(Field{}, f) {
 			out = append(out, SchemaChange{ChangeFieldRequiredWhen, f.Name})
 		}
 	}
@@ -614,6 +659,11 @@ func liveTakes(live, from Definition, name string, ch Change) bool {
 	la.Effects, fa.Effects = nil, nil
 	if !reflect.DeepEqual(la, fa) {
 		return false
+	}
+	for _, f := range from.Collection.Fields {
+		if lf, inLive := live.Collection.field(f.Name); f.calculated() && inLive && !lf.calculated() {
+			return false
+		}
 	}
 	for field := range ch.Data {
 		lf, inLive := live.Collection.field(field)

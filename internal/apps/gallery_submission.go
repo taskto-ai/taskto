@@ -25,9 +25,14 @@ func (s *Service) gallerySubmission(req request, r *http.Request) (any, error) {
 
 func submissionForm(version int64, collection Collection) (GallerySubmission, error) {
 	out := GallerySubmission{DraftVersion: version}
-	tpl := Template{TemplateVersion: TemplateVersion, ID: "community-form", Version: 1, Name: "Entry form",
+	tpl := Template{TemplateVersion: calculationsTemplateVersion - 1, ID: "community-form", Version: 1, Name: "Entry form",
 		Description: "Collect entries in a private form.", RecommendedSpace: "private"}
 	def := &tpl.Definition
+	def.DefinitionVersion = calculationsVersion - 1
+	if collection.calculates() {
+		tpl.TemplateVersion, def.DefinitionVersion = calculationsTemplateVersion, calculationsVersion
+	}
+	names := map[string]string{}
 	def.Actions = map[string]Action{"save": {Kind: ActionInsert}}
 	values := map[string]any{}
 	var children []string
@@ -57,10 +62,20 @@ func submissionForm(version int64, collection Collection) (GallerySubmission, er
 			out.Omitted++
 			continue
 		}
+		names[field.Name] = name
+		if field.calculated() {
+			clean.Calculation = field.Calculation
+		} else {
+			values[name] = value
+		}
 		def.Collection.Fields = append(def.Collection.Fields, clean)
 		children = append(children, name)
-		values[name] = value
 		components = append(components, input)
+	}
+	for i, field := range def.Collection.Fields {
+		if field.calculated() {
+			def.Collection.Fields[i].Calculation = field.Calculation.renamed(names)
+		}
 	}
 	if len(children) == 0 {
 		return out, nil

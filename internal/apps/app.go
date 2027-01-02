@@ -20,7 +20,7 @@ const ProtocolVersion = "v0.9"
 
 const CatalogID = "https://taskto.ai/catalogs/apps/v1.json"
 
-const DefinitionVersion = 5
+const DefinitionVersion = 6
 
 const firstVersion = 1
 
@@ -76,6 +76,7 @@ type Field struct {
 	Capture      string            `json:"capture,omitempty"`
 	Format       string            `json:"format,omitempty"`
 	Editable     bool              `json:"editable,omitempty"`
+	Calculation  *Calculation      `json:"calculation,omitempty"`
 	asStored     bool
 }
 
@@ -303,6 +304,14 @@ func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 			return Definition{}, invalidf("collection: field %q: required_when can't read the field itself", f.Name)
 		}
 	}
+	calculates, err := out.Collection.checkCalculations()
+	if err != nil {
+		return Definition{}, err
+	}
+	if calculates && d.DefinitionVersion < calculationsVersion {
+		return Definition{}, invalidf("definition_version %d can't use a calculation: it is for version %d (leave definition_version out for the current one)",
+			d.DefinitionVersion, calculationsVersion)
+	}
 	if len(d.Actions) == 0 {
 		return Definition{}, invalidf("actions: an app needs at least one")
 	}
@@ -421,6 +430,9 @@ func (d Definition) check(dateOfNextRun bool) (Definition, error) {
 		if capability, ok := fieldCapabilities[f.Type]; ok {
 			requires = sortedKeys(setOf(append(requires, capability)))
 		}
+	}
+	if calculates {
+		requires = sortedKeys(setOf(append(requires, CalculationsCapability)))
 	}
 	if usesLabels(out.Screens, out.Components) {
 		requires = sortedKeys(setOf(append(requires, LabelsCapability)))
@@ -825,6 +837,7 @@ func Plan(surfaceID string, def Definition, action ClientAction) (Change, error)
 		}
 		return ch, nil
 	}
+	ctx = def.Collection.withoutCalculated(ctx)
 	if err := a.mayWrite(ctx); err != nil {
 		return Change{}, err
 	}
@@ -853,13 +866,16 @@ func Plan(surfaceID string, def Definition, action ClientAction) (Change, error)
 		if err != nil {
 			return Change{}, err
 		}
-		ch.Data = row
+		ch.Data = def.Collection.withoutCalculated(row)
 	}
 	return ch, nil
 }
 
 func (c Collection) Merge(row, changes map[string]any) (map[string]any, error) {
-	out := merged(row, changes)
+	out, err := c.settle(merged(row, changes))
+	if err != nil {
+		return nil, err
+	}
 	if err := c.Fits(out); err != nil {
 		return nil, err
 	}

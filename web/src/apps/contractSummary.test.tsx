@@ -306,3 +306,12 @@ test('message handler conditions are visible', () => {
   )
   expect(screen.getByText(/For event message.received, only when/).textContent).toContain('open')
 })
+
+test('a calculated field of the contract is told with what it is calculated from', () => {
+  const fields = [
+    { name: 'total', type: 'number', calculation: { op: 'subtract', fields: ['price', 'discount'], decimals: 2 } },
+  ]
+  render(<ContractSummary contract={{ ...contract, fields }} />)
+  openDetails()
+  expect(screen.getByText(/calculated: “price” − “discount”, rounded to 2 decimal places/)).toBeTruthy()
+})

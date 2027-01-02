@@ -3,6 +3,7 @@ import {
   ApiError,
   type App,
   type AppActionKind,
+  type AppField,
   type AppGrant,
   type AppRole,
   api,
@@ -31,6 +32,7 @@ import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { approved, DataSourcesSection, useDataSources } from './AppDataSources'
 import { ApproveAndPublishDialog, SlotsSection, undecided, usable, useSlots } from './AppIntegrations'
 import { useIsAdmin } from './admin'
+import { calculationText } from './calculationText'
 import { draftFieldLabels } from './draftLabels'
 import { effectLines } from './effectLines'
 import { requestName } from './requestNames'
@@ -90,7 +92,11 @@ export function MigrationDialog({
       onClose={onCancel}
       dismissible={!busy}
       title={t('apps.migration.title')}
-      description={t('apps.migration.intro')}
+      description={t(
+        changes.some((c) => c.change === 'field_calculated')
+          ? 'apps.migration.introCalculated'
+          : 'apps.migration.intro',
+      )}
       actions={
         <>
           <Button disabled={busy} onClick={onCancel}>
@@ -184,6 +190,12 @@ function Capabilities({ app }: { app: App }) {
   if (!app.draft) return <p className="apps-note">{t('apps.templates.noReview')}</p>
   const fields = app.draft?.collection?.fields ?? []
   const labels = draftFieldLabels(app.draft)
+  const typeText = (field: AppField) => {
+    const type = t(`apps.fieldType.${field.type}`)
+    if (!field.calculation) return type
+    const rule = calculationText(field.calculation, t, (name) => labels.get(name) ?? name)
+    return t('apps.calculation.typed', { type, rule })
+  }
   const kinds = new Set(Object.values(app.draft?.actions ?? {}).map((a) => a.kind))
   const changes = (Object.keys(CHANGES) as AppActionKind[]).filter((k) => kinds.has(k))
   const effects = effectLines(app, app.draft, f)
@@ -194,9 +206,7 @@ function Capabilities({ app }: { app: App }) {
         <p>
           {t('apps.builder.can.read', {
             fields: f.list(
-              fields.map((fl) =>
-                t('apps.builder.field', { name: labels.get(fl.name) ?? fl.name, type: t(`apps.fieldType.${fl.type}`) }),
-              ),
+              fields.map((fl) => t('apps.builder.field', { name: labels.get(fl.name) ?? fl.name, type: typeText(fl) })),
             ),
           })}
         </p>

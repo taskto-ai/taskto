@@ -83,6 +83,7 @@
           "required": "obrigatório",
           "requiredWhen": "obrigatório quando {rule}",
           "optional": "pode ficar vazio",
+          "calculated": "calculado: {rule}",
           "maxLength_one": "até {count} caractere",
           "maxLength_many": "até {count} caracteres",
           "maxLength_other": "até {count} caracteres",

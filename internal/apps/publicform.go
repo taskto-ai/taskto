@@ -2,6 +2,7 @@ package apps
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -43,6 +44,7 @@ func FormProblemCode(err error) string {
 type FormSpec struct {
 	Screen Screen
 	Fields []Field
+	Shown  []Field
 	Action string
 }
 
@@ -77,6 +79,9 @@ func PublicForm(def Definition, screen string) (FormSpec, error) {
 			if !ok || !isPath || !found || len(value) != 1 || !declared || !publicInputType(name, f.Type, obj) {
 				return FormSpec{}, problem(ProblemBadInput, "input must bind to a supported draft field")
 			}
+			if f.calculated() {
+				continue
+			}
 			fields[fieldName] = f
 		case "Button":
 			if button != nil {
@@ -106,6 +111,7 @@ func PublicForm(def Definition, screen string) (FormSpec, error) {
 		}
 	}
 	context, ok := event["context"].(map[string]any)
+	context = def.Collection.withoutCalculated(context)
 	if !ok || len(context) != len(fields) {
 		return FormSpec{}, problem(ProblemContext, "button context must submit the input fields")
 	}
@@ -123,8 +129,14 @@ func PublicForm(def Definition, screen string) (FormSpec, error) {
 			return FormSpec{}, problem(ProblemContext, "button context must submit the input fields")
 		}
 	}
+	readable := maps.Clone(fields)
+	for _, f := range def.Collection.Fields {
+		if f.calculated() && !slices.ContainsFunc(f.Calculation.Fields, func(name string) bool { _, in := readable[name]; return !in }) {
+			readable[f.Name] = f
+		}
+	}
 	for _, component := range components {
-		if !publicPaths(component, fields) {
+		if !publicPaths(component, readable) {
 			return FormSpec{}, problem(ProblemBinding, "binding must read a form input")
 		}
 	}
@@ -146,7 +158,45 @@ func PublicForm(def Definition, screen string) (FormSpec, error) {
 	for _, name := range names {
 		result.Fields = append(result.Fields, fields[name])
 	}
+	result.Shown = shownCalculations(def.Collection, components)
 	return result, nil
+}
+
+func shownCalculations(c Collection, components []map[string]any) []Field {
+	needed := map[string]bool{}
+	for _, component := range components {
+		draftPaths(component, needed)
+	}
+	var shown []Field
+	for _, f := range slices.Backward(c.Fields) {
+		if !f.calculated() || !needed[f.Name] {
+			continue
+		}
+		shown = append(shown, f)
+		for _, name := range f.Calculation.Fields {
+			needed[name] = true
+		}
+	}
+	slices.Reverse(shown)
+	return shown
+}
+
+func draftPaths(v any, found map[string]bool) {
+	switch x := v.(type) {
+	case map[string]any:
+		if path, ok := x["path"].(string); ok {
+			if name, in := strings.CutPrefix(path, "/"+DraftKey+"/"); in {
+				found[name] = true
+			}
+		}
+		for _, item := range x {
+			draftPaths(item, found)
+		}
+	case []any:
+		for _, item := range x {
+			draftPaths(item, found)
+		}
+	}
 }
 
 func publicInputType(component, fieldType string, obj map[string]any) bool {

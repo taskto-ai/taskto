@@ -903,8 +903,8 @@ rules that gate them, for each payment link the action that asks and what it doe
 or delete: it decides who may trigger it), its amount, its currency, its `when` and whether its
 description names the record's id, and the constraints of every field the integration reads, writes
 or is gated by (type, whether it is required, length, bounds, options, a barcode's format, whether a
-captured value may be replaced, and an attachment's limits), and the fields those depend on through a
-`required_when`, followed all the way. It has no wording, so a
+captured value may be replaced, an attachment's limits, and its calculation), and the fields those depend on through a
+`required_when` or a calculation, followed all the way, so an amount that is calculated another way needs a new approval. It has no wording, so a
 changed description that names the same fields needs no new approval; sending another field or the
 record's id, writing another field or value, writing a value in another event, asking in another
 currency or from another action, changing what the action does, loosening a field's constraints

@@ -229,12 +229,12 @@ func TestARetypedFieldIsStillJudgedForWhatItRequires(t *testing.T) {
 		{Name: "note", Type: TypeNumber, RequiredWhen: &Rule{Field: "kind", Op: OpEq, Value: "a"}},
 	}}
 	rows := []Row{{ID: 1, Data: map[string]any{"kind": "a"}}}
-	got := breakingChanges(&live, next, rows, false)
+	got := breakingChanges(&live, next, rows, rows, false)
 	if want := []SchemaChange{{ChangeFieldRequiredWhen, "note"}}; !slices.Equal(got, want) {
 		t.Fatalf("retyped and required when: %v, want %v", got, want)
 	}
 	next.Fields[1].RequiredWhen, next.Fields[1].Required = nil, true
-	got = breakingChanges(&live, next, rows, false)
+	got = breakingChanges(&live, next, rows, rows, false)
 	if want := []SchemaChange{{ChangeFieldRequired, "note"}}; !slices.Equal(got, want) {
 		t.Fatalf("retyped and required: %v, want %v", got, want)
 	}

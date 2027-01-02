@@ -413,3 +413,32 @@ test('an edit typed while a delete is on its way still meets the conflict choice
   fireEvent.submit(within(drawer()).getByRole('form'))
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
 })
+
+test('the drawer shows a calculated field for reading only, with the result of what is being typed', async () => {
+  const number = (name: string) => ({ name, type: 'number' as const })
+  const rec = record(4, 2, { data: { quantity: 2, price: 5, total: 10 } })
+  const calls = open(
+    {
+      collection: {
+        fields: [
+          number('quantity'),
+          number('price'),
+          { ...number('total'), calculation: { op: 'multiply', fields: ['quantity', 'price'], decimals: 2 } },
+        ],
+      },
+      actions: { edit: { kind: 'update' } },
+    },
+    { rec },
+  )
+  await openDrawer()
+  expect(within(drawer()).queryByLabelText(/^total/)).toBeNull()
+  expect(within(drawer()).getByText('Calculated. It can’t be typed.')).toBeTruthy()
+  expect(within(drawer()).getByText('10')).toBeTruthy()
+  fireEvent.change(within(drawer()).getByLabelText(/^price/), { target: { value: '7' } })
+  expect(within(drawer()).getByText('14')).toBeTruthy()
+  fireEvent.click(within(drawer()).getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/actions'))).toBe(true))
+  const sent = calls.find((c) => c.method === 'POST' && c.path.endsWith('/actions'))
+  expect(sent?.body).toMatchObject({ context: { id: 4, price: '7' } })
+  expect(JSON.stringify(sent?.body)).not.toContain('total')
+})

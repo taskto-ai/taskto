@@ -13,7 +13,7 @@
       "publishedBy": "Publicada por {name}, {date}",
       "rollBack": "Reverter",
       "rollBackNamed": "Reverter para a versão {number}",
-      "rollBackNote": "A reversão coloca no ar uma versão publicada anterior. Os registros não mudam; ela é recusada se eles não couberem nos campos dessa versão."
+      "rollBackNote": "A reversão coloca no ar uma versão publicada anterior. Os registros ficam como estão agora, exceto nos campos que essa versão calcula: eles são calculados de novo, e um valor digitado neles é trocado. Ela é recusada se os registros não couberem nos campos dessa versão."
     }
   }
 }

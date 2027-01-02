@@ -1,0 +1,14 @@
+{
+  "apps": {
+    "calculation": {
+      "hint": "Calculado. Não dá para digitar.",
+      "add": "{a} + {b}",
+      "subtract": "{a} − {b}",
+      "multiply": "{a} × {b}",
+      "rule_one": "{expression}, arredondado para {count} casa decimal",
+      "rule_many": "{expression}, arredondado para {count} casas decimais",
+      "rule_other": "{expression}, arredondado para {count} casas decimais",
+      "typed": "{type}, calculado: {rule}"
+    }
+  }
+}

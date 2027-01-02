@@ -3,6 +3,7 @@ import aboutMessages from './about.json'
 import agentConsentMessages from './agentConsent.json'
 import barcodeMessages from './barcode.json'
 import builderMessages from './builder.json'
+import calculationMessages from './calculation.json'
 import calendarMessages from './calendar.json'
 import chartMessages from './chart.json'
 import commonMessages from './common.json'
@@ -40,6 +41,7 @@ export default merge(
   agentConsentMessages,
   barcodeMessages,
   builderMessages,
+  calculationMessages,
   calendarMessages,
   chartMessages,
   commonMessages,

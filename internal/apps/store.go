@@ -1193,10 +1193,11 @@ func apply(ctx context.Context, tx *sql.Tx, recs recordstore.AppRecords, actor A
 	at := now()
 	switch ch.Kind {
 	case ActionInsert:
-		if err := def.Collection.Fits(ch.Data); err != nil {
+		row, err := def.Collection.Merge(nil, ch.Data)
+		if err != nil {
 			return applied{}, err
 		}
-		raw, err := json.Marshal(ch.Data)
+		raw, err := json.Marshal(row)
 		if err != nil {
 			return applied{}, err
 		}
@@ -1204,10 +1205,10 @@ func apply(ctx context.Context, tx *sql.Tx, recs recordstore.AppRecords, actor A
 		if err != nil {
 			return applied{}, err
 		}
-		if err := claimAttachments(ctx, tx, actor, appID, id, def, nil, ch.Data); err != nil {
+		if err := claimAttachments(ctx, tx, actor, appID, id, def, nil, row); err != nil {
 			return applied{}, err
 		}
-		return applied{id: id, revision: 1, data: ch.Data, changed: true}, nil
+		return applied{id: id, revision: 1, data: row, changed: true}, nil
 	case ActionUpdate, ActionDelete:
 		cur, err := liveRow(ctx, tx, appID, ch, modify, read, def)
 		if err != nil {
@@ -1219,7 +1220,10 @@ func apply(ctx context.Context, tx *sql.Tx, recs recordstore.AppRecords, actor A
 			}
 			return applied{id: ch.ID, revision: cur.revision + 1, data: cur.fields, changed: true}, nil
 		}
-		next := merged(cur.fields, ch.Data)
+		next, err := def.Collection.settle(merged(cur.fields, ch.Data))
+		if err != nil {
+			return applied{}, err
+		}
 		if err := def.Collection.lockedChange(cur.fields, next); err != nil {
 			return applied{}, err
 		}
