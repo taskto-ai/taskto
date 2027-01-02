@@ -24,6 +24,7 @@ const emptyHome = { widgets: [], pins: [], hidden: [], limits: { widgets: 24, pi
 const list = (over: Partial<Checklist> = {}): Checklist => ({
   dismissed: false,
   complete: false,
+  free_models: false,
   items: [
     { id: 'invite', state: 'todo', optional: false },
     { id: 'provider', state: 'done', optional: false },
@@ -237,6 +238,7 @@ test('a starter pack step still to do never keeps a complete checklist on Home',
 const solo = (provider: 'todo' | 'done'): Checklist => ({
   dismissed: false,
   complete: provider === 'done',
+  free_models: false,
   items: [
     { id: 'invite', state: 'todo', optional: true },
     { id: 'provider', state: provider, optional: false },
@@ -808,4 +810,30 @@ test('an admin’s recent conversations wait for the checklist that goes above t
     expect(container.querySelector('.ui-home-cell-skeleton')).toBeNull()
     unmount()
   }
+})
+
+test('on the free models the service step stays open and says where chats go, and the chat asks for nothing', async () => {
+  const items = list().items.map((item) => (item.id === 'provider' ? { ...item, state: 'todo' as const } : item))
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/models': () => new Promise<never>(() => {}),
+    'GET /api/workspaces/1/checklist': { body: list({ free_models: true, items }) },
+  })
+  const { unmount } = render(<Shell me={admin} onLogout={() => {}} />)
+  const link = await screen.findByRole('link', { name: 'Connect a service' })
+  const step = link.closest('li') as HTMLElement
+  expect(within(step).getByText('To do')).toBeTruthy()
+  expect(step.textContent).toContain('OpenCode’s free models, an outside service')
+  expect(document.querySelector('.agent-setup-held')).toBeNull()
+  unmount()
+
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/models': () => new Promise<never>(() => {}),
+    'GET /api/workspaces/1/checklist': { body: list({ items }) },
+  })
+  render(<Shell me={admin} onLogout={() => {}} />)
+  const plain = (await screen.findByRole('link', { name: 'Connect a service' })).closest('li') as HTMLElement
+  expect(plain.textContent).not.toContain('free models')
+  expect(document.querySelector('.agent-setup-held')).toBeTruthy()
 })

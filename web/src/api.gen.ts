@@ -1410,6 +1410,19 @@ export type ChatprefsModel = {
   model_id: string
 }
 
+export type Checklist = {
+  dismissed: boolean
+  complete: boolean
+  items: ChecklistEntry[]
+  free_models: boolean
+}
+
+export type ChecklistEntry = {
+  id: string
+  state: string
+  optional: boolean
+}
+
 export type ChildAccountList = {
   accounts: ConversationsChildAccount[]
 }

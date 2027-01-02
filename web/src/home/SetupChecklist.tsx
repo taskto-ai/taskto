@@ -98,7 +98,7 @@ export function SetupChecklist({
     focusWithin.current = false
   }, [collapsed])
   const data = list.data
-  const lacksService = !!data?.items.some((i) => i.id === 'provider' && i.state !== 'done')
+  const lacksService = !!data && !data.free_models && data.items.some((i) => i.id === 'provider' && i.state !== 'done')
   const answered = !!data || !!list.error
   const tellAnswered = useRef(onAnswered)
   tellAnswered.current = onAnswered
@@ -174,7 +174,9 @@ export function SetupChecklist({
         detail={
           item.id === 'email' || item.id === 'backups'
             ? t.rich(`checklist.steps.${item.id}.text`, { link: installGuide(version, item.id) })
-            : t(`checklist.steps.${item.id}.text` as Key)
+            : item.id === 'provider' && data.free_models
+              ? t('checklist.steps.provider.textFreeModels')
+              : t(`checklist.steps.${item.id}.text` as Key)
         }
         actions={
           item.state !== 'done' && (

@@ -83,7 +83,7 @@ func (s *Service) startAssistant(ctx context.Context, a auth.AssistantClient, p 
 	model := p.ref()
 	if model.Provider == "" {
 		var err error
-		if model, err = s.startModel(ctx, a.Token.WorkspaceID, a.User); err != nil {
+		if model, err = s.assistantDefault(ctx, a.Token.WorkspaceID, a.User); err != nil {
 			return AssistantResult{}, err
 		}
 	}

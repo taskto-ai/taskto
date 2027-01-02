@@ -17,7 +17,7 @@ helpers outside `app/`. A deletion, rename, other changed path or unreadable dif
 scenarios whenever the job is selected. See [the scenario selector](../web/e2e/scope.mjs)
 and [the path rules](../.github/scripts/ci-scope.sh).
 
-They need **no model and no network** beyond downloading the browser, and eight files (`agent-approvals.e2e.mjs`, `chat-defaults.e2e.mjs`, `child-questions.e2e.mjs`, `home-needs-you.e2e.mjs`, `memory.e2e.mjs`, `routine-coding-agent.e2e.mjs`, `routine-continue.e2e.mjs` and `saved-pictures.e2e.mjs`, of which `child-questions.e2e.mjs`, `routine-coding-agent.e2e.mjs`, `routine-continue.e2e.mjs` and `saved-pictures.e2e.mjs` have a fake Claude Code) start the
+They need **no model and no network** beyond downloading the browser, and nine files (`agent-approvals.e2e.mjs`, `chat-defaults.e2e.mjs`, `child-questions.e2e.mjs`, `connected-service.e2e.mjs`, `home-needs-you.e2e.mjs`, `memory.e2e.mjs`, `routine-coding-agent.e2e.mjs`, `routine-continue.e2e.mjs` and `saved-pictures.e2e.mjs`, of which `child-questions.e2e.mjs`, `routine-coding-agent.e2e.mjs`, `routine-continue.e2e.mjs` and `saved-pictures.e2e.mjs` have a fake Claude Code, and `connected-service.e2e.mjs` a fake OpenCode and a fake AI service) start the
 agent runtime with its scripted model, which `make build` has built, and so runs with `-unsafe-privileged-agents` when
 `TASKTO_UNSAFE_PRIVILEGED_AGENTS=true` is set, as the hosted CI runner (whose user has passwordless sudo) and a development
 machine with it need.

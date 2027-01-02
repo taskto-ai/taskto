@@ -1190,7 +1190,10 @@ Users and workspaces add their own model providers through the API, with their k
 stored encrypted ([provider accounts](agent-providers.md#provider-accounts)); they take
 effect without a restart. As the operator you can also give everyone providers with a
 providers file ([agent-providers.md](agent-providers.md)), mounted into the container.
-Without either, the agent has no model, and the chat asks for one to be set up.
+Without either, the agent has no model, and the chat asks for one to be set up, unless
+[CLI workers](#cli-workers) are on: chats then start on OpenCode's free models, an outside service, and
+the setup list on Home says so and keeps **Connect an AI service** open. Once a workspace has a service
+of its own, its new chats start there ([the order](api.md#the-default-model)).
 
 ### Restarting the server
 
@@ -1304,7 +1307,8 @@ choose it on the host instead, put `TASKTO_CLI_WORKERS=container` in `.env`; the
   installs the Claude Code, Codex, Grok Build and OpenCode versions pinned in
   `deploy/cli-workers.json`, each checked against its sha256. They never update
   themselves: a taskto.ai release moves them (`deploy/cli-workers.sh bump`). OpenCode runs
-  conversations on its free models with no sign-in, or on an API key a person connects in
+  conversations on its free models with no sign-in, which is where new chats start until an AI service is
+  [connected](api.md#the-default-model), or on an API key a person connects in
   Settings → Coding agents; it has no shared workspace accounts
   ([agent-providers.md](agent-providers.md#opencode-in-the-cli-worker),
   [cli-workers.md](cli-workers.md#opencode-accounts)).

@@ -44,7 +44,7 @@ func TestStartIsIdempotentAndKeepsOriginPrivate(t *testing.T) {
 		first.Conversation.Origin.SpaceID != 3 || first.Conversation.Origin.AppID != 5 {
 		t.Fatalf("origin = %+v", first.Conversation.Origin)
 	}
-	if e.rt.created[0] != (agentrt.ModelRef{}) || len(e.rt.created) != 1 || len(e.rt.inputs[101]) != 1 {
+	if e.rt.created[0] != (agentrt.ModelRef{Provider: "script", ModelID: "script-1"}) || len(e.rt.created) != 1 || len(e.rt.inputs[101]) != 1 {
 		t.Fatalf("created=%v inputs=%v", e.rt.created, e.rt.inputs)
 	}
 	input := e.rt.inputs[first.Conversation.agentID][0]

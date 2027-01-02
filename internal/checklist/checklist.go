@@ -12,6 +12,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/providers"
 )
 
 const inviteTimeFormat = "2006-01-02T15:04:05.000Z"
@@ -51,11 +52,13 @@ type Entry struct {
 type View struct {
 	Dismissed bool    `json:"dismissed"`
 	Complete  bool    `json:"complete"`
-	Items     []Entry `json:"items"`
+	Items     []Entry `json:"items" apitypes:"nonnull"`
+
+	FreeModels bool `json:"free_models"`
 }
 
 type Options struct {
-	Models  func(ctx context.Context, workspaceID, userID int64) (bool, error)
+	Models  func(ctx context.Context, workspaceID, userID int64) (providers.Reach, error)
 	Email   func() bool
 	Backups func() (bool, error)
 }
@@ -77,7 +80,7 @@ func Parse(s string) (Item, error) {
 }
 
 func (s *Service) View(ctx context.Context, workspaceID, userID int64) (View, error) {
-	done, solo, err := s.done(ctx, workspaceID, userID)
+	done, solo, reach, err := s.done(ctx, workspaceID, userID)
 	if err != nil {
 		return View{}, err
 	}
@@ -90,7 +93,7 @@ func (s *Service) View(ctx context.Context, workspaceID, userID int64) (View, er
 		`SELECT EXISTS (SELECT 1 FROM setup_checklist_dismissed WHERE workspace_id = ?)`, workspaceID).Scan(&dismissed); err != nil {
 		return View{}, err
 	}
-	v := View{Dismissed: dismissed, Complete: true, Items: make([]Entry, 0, len(Items))}
+	v := View{Dismissed: dismissed, Complete: true, Items: make([]Entry, 0, len(Items)), FreeModels: reach == providers.ReachFreeModels}
 	for _, item := range Items {
 		state := Todo
 		switch {
@@ -108,7 +111,7 @@ func (s *Service) View(ctx context.Context, workspaceID, userID int64) (View, er
 	return v, nil
 }
 
-func (s *Service) done(ctx context.Context, workspaceID, userID int64) (map[Item]bool, bool, error) {
+func (s *Service) done(ctx context.Context, workspaceID, userID int64) (map[Item]bool, bool, providers.Reach, error) {
 	var invite, solo, space, app, pack bool
 	err := s.db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM memberships WHERE workspace_id = ?1) > 1
@@ -124,12 +127,15 @@ func (s *Service) done(ctx context.Context, workspaceID, userID int64) (map[Item
 		EXISTS (SELECT 1 FROM starter_pack_applications WHERE workspace_id = ?1 AND state = 'finished')`,
 		workspaceID, userID, time.Now().UTC().Format(inviteTimeFormat)).Scan(&invite, &solo, &space, &app, &pack)
 	if err != nil {
-		return nil, false, err
+		return nil, false, providers.ReachNone, err
 	}
 	done := map[Item]bool{Invite: invite, Space: space, App: app, Pack: pack}
+	reach := providers.ReachNone
 	if s.opts.Models != nil {
-		ok, err := s.opts.Models(ctx, workspaceID, userID)
-		done[Provider] = ok && err == nil
+		if found, err := s.opts.Models(ctx, workspaceID, userID); err == nil {
+			reach = found
+		}
+		done[Provider] = reach == providers.ReachConnected
 	}
 	if s.opts.Email != nil {
 		done[Email] = s.opts.Email()
@@ -138,7 +144,7 @@ func (s *Service) done(ctx context.Context, workspaceID, userID int64) (map[Item
 		ok, err := s.opts.Backups()
 		done[Backups] = ok && err == nil
 	}
-	return done, solo, nil
+	return done, solo, reach, nil
 }
 
 func (s *Service) skipped(ctx context.Context, workspaceID int64) (map[Item]bool, error) {

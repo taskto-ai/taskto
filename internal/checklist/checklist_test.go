@@ -8,8 +8,10 @@ import (
 	"slices"
 	"testing"
 
+	"taskto.ai/taskto/internal/apitypes/nonnull"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
+	"taskto.ai/taskto/internal/providers"
 )
 
 type world struct {
@@ -17,7 +19,7 @@ type world struct {
 	db    *sql.DB
 	ws    int64
 	ann   int64
-	ready map[int64]bool
+	ready map[int64]providers.Reach
 	fails bool
 }
 
@@ -32,7 +34,7 @@ func newWorld(t *testing.T) *world {
 	if _, err := dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, db: d, ready: map[int64]bool{}}
+	w := &world{t: t, db: d, ready: map[int64]providers.Reach{}}
 	w.ann = w.user("ann@example.com")
 	w.ws = w.workspace("One", w.ann)
 	return w
@@ -75,13 +77,13 @@ func (w *world) app(space int64) int64 {
 func (w *world) provider(ws int64) {
 	w.exec(`INSERT INTO provider_accounts (workspace_id, name, display_name, kind, base_url, models)
 		VALUES (?, 'p', 'P', 'openai-compatible', 'https://models.example.com/v1', '[]')`, ws)
-	w.ready[ws] = true
+	w.ready[ws] = providers.ReachConnected
 }
 
 func (w *world) service(opts Options) *Service {
-	opts.Models = func(_ context.Context, ws, _ int64) (bool, error) {
+	opts.Models = func(_ context.Context, ws, _ int64) (providers.Reach, error) {
 		if w.fails {
-			return true, errors.New("readiness unavailable")
+			return providers.ReachConnected, errors.New("readiness unavailable")
 		}
 		return w.ready[ws], nil
 	}
@@ -97,7 +99,7 @@ func (w *world) application(ws int64, state string) int64 {
 		VALUES (?, 'team-basics', 1, 'en', ?, 'running', '2026-12-01T00:00:00.000Z') RETURNING id`, ws, w.ann)
 }
 
-func (w *world) model() { w.ready[w.ws] = true }
+func (w *world) model() { w.ready[w.ws] = providers.ReachConnected }
 
 func (w *world) view(svc *Service, ws, user int64) map[Item]State {
 	w.t.Helper()
@@ -161,7 +163,7 @@ func TestStepsAreDoneByWhatExists(t *testing.T) {
 	if got := w.view(svc, w.ws, w.ann)[Provider]; got != Done {
 		t.Fatalf("provider: %s", got)
 	}
-	w.ready[w.ws] = false
+	w.ready[w.ws] = providers.ReachNone
 	if got := w.view(svc, w.ws, w.ann)[Provider]; got != Todo {
 		t.Fatalf("a provider that can't run a model is to do again: %s", got)
 	}
@@ -656,4 +658,55 @@ func TestChecklistPackStepCanBeSkippedAndDoneBeatsSkipped(t *testing.T) {
 	if item, err := Parse("starter_pack"); err != nil || item != Pack {
 		t.Fatalf("parse: %v %v", item, err)
 	}
+}
+
+func TestTheFreeModelsAreSaidAndLeaveTheServiceStepOpen(t *testing.T) {
+	w := newWorld(t)
+	svc := w.service(Options{})
+	read := func(ws int64) View {
+		t.Helper()
+		v, err := svc.View(t.Context(), ws, w.ann)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	for _, c := range []struct {
+		reach providers.Reach
+		state State
+		free  bool
+	}{
+		{providers.ReachNone, Todo, false},
+		{providers.ReachFreeModels, Todo, true},
+		{providers.ReachConnected, Done, false},
+	} {
+		w.ready[w.ws] = c.reach
+		v := read(w.ws)
+		if got := stateOf(v, Provider); got != c.state || v.FreeModels != c.free || (got == Todo && v.Complete) {
+			t.Fatalf("%s: step %s, free_models %v, complete %v", c.reach, got, v.FreeModels, v.Complete)
+		}
+	}
+	w.ready[w.ws] = providers.ReachFreeModels
+	w.fails = true
+	if v := read(w.ws); v.FreeModels || stateOf(v, Provider) != Todo {
+		t.Fatalf("models that can't be read: %+v", v)
+	}
+}
+
+func stateOf(v View, item Item) State {
+	for _, e := range v.Items {
+		if e.ID == item {
+			return e.State
+		}
+	}
+	return ""
+}
+
+func TestTheStepsAreNeverNil(t *testing.T) {
+	w := newWorld(t)
+	v, err := w.service(Options{}).View(t.Context(), w.ws, w.ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonnull.Require(t, v)
 }

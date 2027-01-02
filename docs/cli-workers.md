@@ -1685,8 +1685,10 @@ for such a call.
 A person with no OpenCode account runs on OpenCode's free models, with no key: the first OpenCode
 turn makes a `free` account in slot 1, an empty slot with no credential, where OpenCode uses the
 free models its service offers to anyone ([api.md](api.md#opencode-accounts)). The worker treats it
-as any other slot. OpenCode is offered first among the CLI workers, so it is the agent's default
-model on a server without an operator providers file. A workspace whose agent policy denies personal
+as any other slot. The free models are where a new chat starts only while nothing is connected: an
+operator's provider, a coding agent with an account, and an AI service of the workspace or the person all come
+before them ([the default model](api.md#the-default-model)). With a key of the person's own, OpenCode is a connected coding
+agent like the others. A workspace whose agent policy denies personal
 sign-ins refuses the free models too, from the first message on
 ([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). On a server with nothing else, its people
 then have no agent until an admin connects an AI service, and the chat says so.

@@ -813,6 +813,7 @@ export type ChecklistStep = 'invite' | 'provider' | 'space' | 'app' | 'starter_p
 export type Checklist = {
   dismissed: boolean
   complete: boolean
+  free_models: boolean
   items: { id: ChecklistStep; state: 'done' | 'todo' | 'skipped'; optional: boolean }[]
 }
 

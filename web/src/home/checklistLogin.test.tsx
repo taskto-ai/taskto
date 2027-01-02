@@ -51,6 +51,7 @@ const emptyHome = { widgets: [], pins: [], hidden: [], limits: { widgets: 24, pi
 const list: Checklist = {
   dismissed: false,
   complete: false,
+  free_models: false,
   items: [
     { id: 'invite', state: 'todo', optional: false },
     { id: 'provider', state: 'done', optional: false },

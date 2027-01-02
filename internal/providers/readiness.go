@@ -1,6 +1,9 @@
 package providers
 
-import "context"
+import (
+	"context"
+	"slices"
+)
 
 type State string
 
@@ -94,6 +97,24 @@ func (s *Service) Models(ctx context.Context, workspace, user int64) (ModelsRepl
 	}, nil
 }
 
+type Reach string
+
+const (
+	ReachNone       Reach = "none"
+	ReachFreeModels Reach = "free_models"
+	ReachConnected  Reach = "connected"
+)
+
+func reachOf(runnable []Choice) Reach {
+	if slices.ContainsFunc(runnable, func(c Choice) bool { return c.Via != ViaFreeModels }) {
+		return ReachConnected
+	}
+	if len(runnable) > 0 {
+		return ReachFreeModels
+	}
+	return ReachNone
+}
+
 func countModels(choices []Choice) int {
 	n := 0
 	for _, c := range choices {
@@ -102,12 +123,12 @@ func countModels(choices []Choice) int {
 	return n
 }
 
-func (s *Service) CanRun(ctx context.Context, workspace, user int64) (bool, error) {
+func (s *Service) Reach(ctx context.Context, workspace, user int64) (Reach, error) {
 	reply, err := s.Models(ctx, workspace, user)
 	if err != nil {
-		return false, err
+		return ReachNone, err
 	}
-	return len(RunnableOf(reply.Providers)) > 0, nil
+	return reachOf(RunnableOf(reply.Providers)), nil
 }
 
 func (s *Service) judgeCLI(ctx context.Context, workspace, user int64, choices []Choice) ([]Choice, error) {
@@ -187,23 +208,37 @@ func readyOnly(list []ModelChoice) []ModelChoice {
 	return out
 }
 
-func OffersFirst(c Choice) bool {
-	return len(c.Models) > 0 && (c.Scope == ScopeInstance || c.Scope == ScopeCLI)
+const (
+	rankFirst = iota
+	rankAccount
+	rankFreeModels
+	rankConsent
+	rankNever
+)
+
+func rankOf(c Choice) int {
+	switch {
+	case len(c.Models) == 0 || c.Scope == ScopeComputer:
+		return rankNever
+	case c.Via == ViaFreeModels:
+		return rankFreeModels
+	case c.Via == ViaConsent:
+		return rankConsent
+	case c.Scope == ScopeInstance || c.Scope == ScopeCLI:
+		return rankFirst
+	}
+	return rankAccount
 }
 
+func OffersFirst(c Choice) bool { return rankOf(c) == rankFirst }
+
 func DefaultOf(choices []Choice) *DefaultModel {
-	var fallback *DefaultModel
+	best := rankNever
+	var first *DefaultModel
 	for _, c := range choices {
-		if len(c.Models) == 0 || c.Scope == ScopeComputer {
-			continue
-		}
-		ref := &DefaultModel{Provider: c.Provider, ModelID: c.Models[0].ID}
-		if OffersFirst(c) {
-			return ref
-		}
-		if fallback == nil {
-			fallback = ref
+		if rank := rankOf(c); rank < best {
+			best, first = rank, &DefaultModel{Provider: c.Provider, ModelID: c.Models[0].ID}
 		}
 	}
-	return fallback
+	return first
 }
