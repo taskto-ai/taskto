@@ -335,7 +335,7 @@ func TestInstallRunbookStaysSafe(t *testing.T) {
 			t.Errorf("deploy/INSTALL.md doesn't set %s", want)
 		}
 	}
-	if !strings.Contains(runbook, "in **Settings → Password**, change it") {
+	if !strings.Contains(runbook, "in **Settings → Security**, change it") {
 		t.Error("deploy/INSTALL.md doesn't tell the owner to change the generated password")
 	}
 	for _, want := range []string{"## Step 15: backups", "## Step 17: the restore drill", "profiles=$profiles,backup-schedule",

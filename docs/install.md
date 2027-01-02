@@ -38,8 +38,9 @@ This builds the image (`Dockerfile`) and starts it. The server listens on
 
 ```sh
 curl http://127.0.0.1:8080/healthz
-# {"agent":"ready","database":"ok","status":"ok","version":"dev"}
 ```
+
+It answers `{"agent":"ready","database":"ok","status":"ok","version":"dev"}`, among other fields.
 
 `agent` is `starting` for a moment, then `ready`. The first build takes a few minutes.
 
@@ -55,11 +56,12 @@ server logs why) and no longer holds `ready` back, so a failed task never keeps 
 `failed` in the same replies and the log when it is not empty.
 
 Compose reads settings for itself from a `.env` file next to `compose.yaml`. Name the
-version you run there; it tags the image and is what `/healthz` reports:
+version you run there (the one you checked out, here with `git checkout v0.1.0`); it tags the image and is
+what `/healthz` reports:
 
-```sh
+```ini
 # .env
-TASKTO_VERSION=v0.1.0      # after: git checkout v0.1.0
+TASKTO_VERSION=v0.1.0
 ```
 
 What the image does:
@@ -102,16 +104,18 @@ organisation:
 Point Compose at them with the registry path, its trailing `/` included, and the tag, then
 pull instead of building:
 
-```sh
+```ini
 # .env
 TASKTO_IMAGE_PREFIX=ghcr.io/taskto-ai/
-TASKTO_VERSION=v0.2.0
+TASKTO_VERSION=v0.1.0
 ```
 
 ```sh
-docker compose pull taskto            # add --profile cli (and backup) for the others
+docker compose pull taskto
 docker compose up -d --no-build
 ```
+
+For the other images, add their profiles to the pull: `docker compose --profile cli --profile backup pull`.
 
 The images are public, so pulling needs no login. If you publish them to a private
 registry of your own instead (`.github/scripts/images.sh` builds and pushes them to any
@@ -144,8 +148,9 @@ exists, and only someone who can read the log has it.
 
 ```sh
 docker compose logs taskto | grep setup_token
-# ... INFO first-run setup: ... setup_token=Zm9vYmFy...
 ```
+
+The line ends with the token, as in `INFO first-run setup: ... setup_token=Zm9vYmFy...`.
 
 Then open the web app (`http://localhost:8080` on the machine itself, or your HTTPS
 address once [step 3](#3-https) is done): a fresh server shows its setup screen, which asks
@@ -168,9 +173,9 @@ The owner then invites everyone else ([API](api.md#invites)). With
 [single sign-on](#single-sign-on), an invited person can sign in with Google or Authentik
 instead of choosing a password.
 
-Everyone changes their own password in **Settings → Password**, with their current one;
+Everyone changes their own password in **Settings → Security**, with their current one;
 that signs them out everywhere else. Someone who lost theirs asks an admin for a reset link
-(**Workspace admin → Members → Reset link**), which works once, for 24 hours; the admin sends the
+(**Workspace admin → Members**, then **Create password reset link**), which works once, for 24 hours; the admin sends the
 link. An admin can make one only for a member whose every workspace they administer
 ([API](api.md#passwords)). Once [email](#email) is set up, the login page also offers
 **Forgot your password?**, which emails the person the same kind of link.
@@ -191,7 +196,7 @@ would then travel in clear text.
 `compose.yaml` has Caddy in the `https` profile. It gets and renews a certificate for your
 domain by itself (`deploy/Caddyfile`):
 
-```sh
+```ini
 # .env
 TASKTO_DOMAIN=tasks.example.com
 ```
@@ -694,8 +699,8 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `app_gallery_url` | `-app-gallery-url`, `TASKTO_APP_GALLERY_URL` | The `https` address of a signed [app gallery](gallery.md)'s catalog (the directory that holds `catalog.json`), with no credentials, query or fragment, at most 2048 characters. Empty, the default, means no gallery. There is no built-in gallery: the operator opts in. Needs `app_gallery_key`, or the server stops at startup. |
 | `app_gallery_key` | `-app-gallery-key`, `TASKTO_APP_GALLERY_KEY` | The base64 Ed25519 public key (32 bytes) the catalog is signed with; two, comma-separated, while the gallery changes its key. A catalog signed by no listed key is refused and the one already stored stays. Needs `app_gallery_url`. |
 | `app_gallery_egress` | `-app-gallery-egress`, `TASKTO_APP_GALLERY_EGRESS` | Where the gallery's fetches may go: `public` (the default, and what an empty value means), `any`, or a list as for [provider accounts](#where-provider-accounts-may-connect). Redirects are never followed. Needs `app_gallery_url`. |
-| `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Server admin → Updates and backups, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
-| `update_request_dir` | `-update-request-dir`, `TASKTO_UPDATE_REQUEST_DIR` | The directory where Update now (Server admin → Updates and backups) puts its request for the host's updater to take, an absolute path. The one place of the updater's that the server writes: the Compose install mounts the updater's `request` directory there, read-write ([Update now](#update-now)); empty, the button says it is unavailable. |
+| `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Server admin → Server health → Updates and backups, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
+| `update_request_dir` | `-update-request-dir`, `TASKTO_UPDATE_REQUEST_DIR` | The directory where Update now (Server admin → Server health → Updates and backups) puts its request for the host's updater to take, an absolute path. The one place of the updater's that the server writes: the Compose install mounts the updater's `request` directory there, read-write ([Update now](#update-now)); empty, the button says it is unavailable. |
 | `restore_drill_dir` | `-restore-drill-dir`, `TASKTO_RESTORE_DRILL_DIR` | The directory where the host's restore drill writes `drill.json`, whose last result Server admin → Capacity shows in the Recovery panel, an absolute path. The server only reads it, and only a regular file owned by root, at most 4096 bytes, never through a link ([restore drill report](#restore-drill-report)). The Compose install sets it to the read-only `/restore-drill` mount; empty, the panel says no drill was recorded. |
 | `removals_log_dir` | `-removals-log-dir`, `TASKTO_REMOVALS_LOG_DIR` | The directory of the [removals log](#the-removals-log), an absolute path outside the data directory: the members removed, accounts disabled and deletions asked for, written before the change counts, which `taskto restore` makes again in an older backup. The Compose install sets it to `/removals-log`, the server's own volume `taskto_removals-log`; empty, there is no log and a restore needs `-without-removals-log`. |
 | `capacity_report_dir` | `-capacity-report-dir`, `TASKTO_CAPACITY_REPORT_DIR` | The directory where the host's collector writes `report.json`, which Server admin → Capacity reads for the update archives, their filesystem and Docker's images, an absolute path. The server only reads it, and only a regular file owned by root, at most 4096 bytes, never through a link ([capacity report](#capacity-report)). The Compose install sets it to the read-only `/capacity-report` mount; empty, those figures say they are not measured. |
@@ -769,13 +774,15 @@ services:
       - ./smtp:/etc/taskto/smtp:ro
 ```
 
-```sh
+```ini
 # .env
 TASKTO_SMTP_HOST=smtp.example.com
 TASKTO_SMTP_FROM=taskto <taskto@example.com>
 TASKTO_SMTP_USERNAME=mailer-account
-TASKTO_SMTP_PASSWORD_FILE=/etc/taskto/smtp/password   # as the container sees it
+TASKTO_SMTP_PASSWORD_FILE=/etc/taskto/smtp/password
 ```
+
+The password file's path is the one the container sees.
 
 Then `docker compose up -d taskto` (a change to `.env` needs the container recreated). The server's
 log says `outgoing email is on`, with the host, port and security, never the account.
@@ -834,7 +841,7 @@ services:
       - ./sso:/etc/taskto/sso:ro
 ```
 
-```sh
+```ini
 # .env
 TASKTO_SSO_PROVIDERS=/etc/taskto/sso/providers.json   # as the container sees it
 TASKTO_PUBLIC_URL=https://tasks.example.com
@@ -880,15 +887,15 @@ Settings: the backups' status (which can name the backup host) and the outgoing 
 of a workspace someone else created, with `anyone`, don't, and their requests for those get `403`
 (`operator_only`). Everything else an admin does is inside their own workspace.
 
-```sh
+```ini
 # .env
 TASKTO_WORKSPACE_CREATION=anyone   # admins (default), anyone or off
 ```
 
 ### Two-factor login
 
-Anyone can turn on a second step for their password login in **Settings → Password →
-Two-factor login**: a six-digit code from an authenticator app (any TOTP app: Aegis, 1Password, Google
+Anyone can turn on a second step for their password login in **Settings → Security**, under
+**Password and two-factor**: a six-digit code from an authenticator app (any TOTP app: Aegis, 1Password, Google
 Authenticator, Authy, a hardware key's OATH), and ten single-use recovery codes to print or keep
 in a password manager. There is nothing to configure: it needs `server.key`, which the server
 makes on first run. What to know as the operator:
@@ -920,7 +927,7 @@ A member can pair their own computer with their account, so the agent can work t
 **Server admin → AI and voice → Agents and tools** ([restart](#restarting-the-server) when it asks) or on the host, which then
 decides for the screen:
 
-```sh
+```ini
 # .env
 TASKTO_PAIRED_COMPUTERS=true   # off by default; -paired-computers, or paired_computers in the config file
 ```
@@ -948,7 +955,7 @@ What to know as the operator:
 - **Terminals on computers** are a switch of their own beside it, off by default and used from the next
   start:
 
-  ```sh
+  ```ini
   # .env
   TASKTO_COMPUTER_TERMINALS=true   # needs TASKTO_PAIRED_COMPUTERS=true; -computer-terminals
   ```
@@ -1337,7 +1344,7 @@ census reaches it ([cli-workers.md](cli-workers.md#one-installation)). A restore
 server's data is the same installation. A new data directory (a move to another host, a fresh
 install) is another: the worker refuses its census, deletions and new accounts until an operator
 hands the volume over (`taskto cli-worker trust-server -boot <boot> -installation <installation>`,
-with both values from Server admin → Updates and backups or the server's log; [cli-workers.md](cli-workers.md#authority-lost)
+with both values from Server admin → Server health → Updates and backups or the server's log; [cli-workers.md](cli-workers.md#authority-lost)
 has the steps). Stop the old server before the new one starts, and never run two copies of one
 data directory against one worker: to the worker they are one installation.
 
@@ -1806,9 +1813,11 @@ A deleted record of the [record store](record-store.md) is kept and removed the 
 same window and in the same pass.
 
 ```sh
-taskto -app-deleted-retention 30     # or TASKTO_APP_DELETED_RETENTION=30, or app_deleted_retention = "30"
-taskto -app-deleted-retention off    # keep deleted records for ever
+taskto -app-deleted-retention 30
 ```
+
+`TASKTO_APP_DELETED_RETENTION=30` and `app_deleted_retention = "30"` in the config file do the same, and
+`off` keeps deleted records for ever.
 
 The setting is the server's, for every app of every workspace, and the ceiling of a shared space's own window: a
 workspace admin can set a shorter one for a space ([API](api.md#space-retention)), and that space then keeps its deleted
@@ -2079,14 +2088,17 @@ backup host.
 #### 1. The backup host
 
 Any machine with Docker and room for the backups: a NAS, a small server, a VPS from
-another provider than the server's. Copy `deploy/backup-host/` there and start it:
+another provider than the server's. Copy `deploy/backup-host/` there and start it, with the
+host's own private address in place of `10.0.0.30` (where to listen, see below; for an address on
+the internet, set up [TLS](#tls-on-the-backup-host) before you start it). `create_user` makes the
+server's user and asks for its password; the restart makes rest-server read it:
 
 ```sh
 cd deploy/backup-host
-echo 'TASKTO_BACKUP_ADDR=<private-address>' >> .env  # where to listen (see below); required
-docker compose up -d                                # rest-server on port 8000, append-only
-docker compose exec rest-server create_user taskto  # the server's user; asks for its password
-docker compose restart rest-server                  # so it reads the new user
+echo 'TASKTO_BACKUP_ADDR=10.0.0.30' >> .env
+docker compose up -d
+docker compose exec rest-server create_user taskto
+docker compose restart rest-server
 ```
 
 To set it with no prompt, from a file that holds only the password:
@@ -2118,6 +2130,28 @@ it can add snapshots and download the repository's files, but not read them: res
 encrypts everything on the server, and the repository's password never crosses the
 network. They can't delete anything either.
 
+##### TLS on the backup host
+
+rest-server won't start with TLS until it has its certificate, so copy it in **before the first
+start**. You need a certificate for the backup host's name, with its chain, and its key, from a public
+authority such as Let's Encrypt: restic on the server trusts those only. In `deploy/backup-host`, with the two
+files there as `cert.pem` and `key.pem`:
+
+```sh
+echo 'TASKTO_BACKUP_ADDR=0.0.0.0' >> .env
+echo 'TASKTO_BACKUP_TLS=--tls --tls-cert /data/tls/cert.pem --tls-key /data/tls/key.pem' >> .env
+for f in cert.pem key.pem; do
+  docker compose run --rm --no-deps -T --entrypoint sh rest-server \
+    -c "umask 077; mkdir -p /data/tls; cat > /data/tls/$f" < "$f"
+done
+docker compose up -d
+```
+
+The loop writes into the repositories' volume (or the path in `TASKTO_BACKUP_REPOS`) with a
+container that only copies. Then make the user as above, and use `rest:https://` and the certificate's
+name in the repository's address. Don't name a user `tls`: its repository would be that directory.
+After each renewal, run the loop again and `docker compose restart rest-server`.
+
 #### 2. The server
 
 On the taskto.ai server, next to `compose.yaml`, put the repository's address (with the
@@ -2127,12 +2161,15 @@ here; `backup/` is in `.gitignore`, and nothing else in the checkout holds them:
 ```sh
 install -d -m 700 backup
 printf '%s\n' 'rest:https://taskto:<append-only-password>@backup.example.com:8000/taskto/' > backup/repository
-openssl rand -base64 32 > backup/password   # the repository's password
+openssl rand -base64 32 > backup/password
 chmod 600 backup/*
-sudo chown -R 65532:65532 backup            # the backup job runs as the server's user
-docker compose run --rm -T backup init      # creates the repository
-docker compose run --rm -T backup           # the first backup
+sudo chown -R 65532:65532 backup
+docker compose run --rm -T backup init
+docker compose run --rm -T backup
 ```
+
+`openssl` makes the repository's password. The files belong to 65532, the user the backup
+job runs as. `init` creates the repository, and the last line makes the first backup.
 
 **Save the repository's password and address somewhere other than the server** (a
 password manager): without the password nobody can read the backups, you included, and if
@@ -2158,12 +2195,14 @@ restic backup --host=taskto --tag=taskto --stdin-filename=taskto.tar \
 #### Every night, retried, and watched
 
 The `backup-schedule` service runs `taskto backup-schedule`: the same image, files and
-backup as above, every night. Turn it on with its profile, next to the ones you use:
+backup as above, every night. Turn it on with its profile. If `.env` already has a
+`COMPOSE_PROFILES`, add `backup-schedule` to it, after a comma, instead of running the first line. The
+last line makes one backup now, recorded like the nightly ones:
 
 ```sh
-echo 'COMPOSE_PROFILES=backup-schedule' >> .env   # or add it to a COMPOSE_PROFILES already there
+echo 'COMPOSE_PROFILES=backup-schedule' >> .env
 docker compose up -d
-docker compose run --rm -T backup-schedule -now   # one backup now, recorded like the nightly ones
+docker compose run --rm -T backup-schedule -now
 ```
 
 - **When.** Every night at `TASKTO_BACKUP_AT` (in `.env`, `HH:MM` in UTC; `03:15` by
@@ -2196,7 +2235,7 @@ docker compose run --rm -T backup-schedule -now   # one backup now, recorded lik
   `removals_log_too_short` (it doesn't match the database, so the server isn't writing this one; the
   copy is sent all the same).
 - **Seeing it.** Admins see the last successful backup with its duration and size, the last error and the next backup
-  in **Server admin → Updates and backups**. Monitoring asks `https://<domain>/healthz/backup`: `200` while
+  in **Server admin → Server health → Updates and backups**. Monitoring asks `https://<domain>/healthz/backup`: `200` while
   backups are on time, `503` once a night is missed (no success by an hour after its last
   retry was due) or when no schedule runs ([api.md](api.md#backups)). It says when, never
   why: the error stays with the admins. On the server, the file itself:
@@ -2210,8 +2249,10 @@ A lost server costs up to a day of work with a nightly backup, and about an hour
 ```sh
 echo 'TASKTO_BACKUP_EVERY=1h' >> .env
 docker compose up -d
-docker compose logs --tail 5 backup-schedule   # "backup schedule: started", with interval=1h0m0s
+docker compose logs --tail 5 backup-schedule
 ```
+
+The log says `backup schedule: started`, with `interval=1h0m0s`.
 
 - **When.** `TASKTO_BACKUP_EVERY` is `1h` or more and must divide a day evenly (`1h`, `2h`, `6h`, `12h`):
   anything else is refused, with the reason in the schedule's log. The backups count from
@@ -2260,7 +2301,7 @@ How much a schedule can lose, and how long a restore takes, is on
 cd deploy/backup-host
 install -d -m 700 prune
 printf '%s\n' '<repository-password>' > prune/password && chmod 600 prune/password
-docker compose run --rm prune snapshots    # what is there
+docker compose run --rm prune snapshots
 flock -n /run/lock/taskto-backup-prune.lock docker compose run --rm -T prune
 docker compose run --rm prune check
 ```
@@ -2309,12 +2350,12 @@ cleanup by hand.
 
 Keep the backup host's Compose file, `.env` and `prune/password` together in a stable
 directory. Install the units on the **backup host**, and change `WorkingDirectory` in
-the installed service to that directory (the default is `/srv/taskto-backup-host`):
+the installed service to that directory (the default is `/srv/taskto-backup-host`): in the editor
+that `systemctl edit` opens, add `[Service]` and `WorkingDirectory=/absolute/path/to/backup-host`.
 
 ```sh
 sudo install -m 644 taskto-backup-prune.service taskto-backup-prune.timer /etc/systemd/system/
 sudo systemctl edit taskto-backup-prune.service
-# In the editor, add [Service] and WorkingDirectory=/absolute/path/to/backup-host
 sudo systemctl daemon-reload
 sudo systemctl enable --now taskto-backup-prune.timer
 systemctl list-timers taskto-backup-prune.timer
@@ -2369,10 +2410,9 @@ runs the one repository selected by the backup host's `.env`.
 - Schedule cleanup on the backup host, weekly, and keep the window long enough to notice a
   takeover (the 90-day default, or longer).
 - Watch that backups arrive, from the backup host, where the server can't silence it. With
-  `TASKTO_BACKUP_REPOS=/srv/restic`:
+  `TASKTO_BACKUP_REPOS=/srv/restic`, in `/etc/cron.daily/taskto-backup-check`:
 
   ```sh
-  # /etc/cron.daily/taskto-backup-check, on the backup host
   find /srv/restic/taskto/snapshots -type f -mmin -1560 | grep -q . || echo "No taskto.ai backup in 26 hours"
   ```
 
@@ -2570,9 +2610,12 @@ From an archive file:
 worker container, keep `cli` among them (or add `--profile cli`), or the server waits for a worker
 that isn't there, and the CLIs and the agent browser answer `cli_worker_not_ready` until it starts.
 
+The first line stops the server and keeps the volumes (never add `-v`). The second removes the data
+you are replacing: be sure, or keep it (the end of this section says how).
+
 ```sh
-docker compose down                       # stops the server; the volumes stay (never add -v)
-docker volume rm taskto_data              # the data you are replacing: be sure, or keep it (below)
+docker compose down
+docker volume rm taskto_data
 docker compose run --rm -T taskto restore - < taskto-20260102-030405.tar.gz
 docker compose up -d
 ```
@@ -2583,17 +2626,19 @@ it also holds what was removed after the last backup. A new machine has none: pu
 there first ([below](#restore-on-a-new-machine)).
 
 From the restic repository: take the snapshot out first, then replace the data with it. On
-a new machine, follow [the steps below](#restore-on-a-new-machine) instead.
+a new machine, follow [the steps below](#restore-on-a-new-machine) instead. `snapshots` lists them: put
+one's ID in place of `latest` to restore that one. The archive holds everything, unencrypted, so the
+last line removes it.
 
 ```sh
 umask 077
-docker compose run --rm backup snapshots                                   # pick one, or use latest
+docker compose run --rm backup snapshots
 docker compose run --rm -T backup dump latest /taskto.tar > taskto-restore.tar
 docker compose down
 docker volume rm taskto_data
 docker compose run --rm -T taskto restore - < taskto-restore.tar
 docker compose up -d
-rm taskto-restore.tar                     # it holds everything, unencrypted
+rm taskto-restore.tar
 ```
 
 To keep the current data aside instead of removing it, copy the volume first
@@ -2618,17 +2663,21 @@ enough, since it can read. If a server already ran on the new machine, stop its 
 before it backs up (`docker compose stop backup-schedule`), and name the lost server's snapshots by
 their IDs, not `latest`, which may be the new, empty server's.
 
+`snapshots` lists them. Put the newest one's ID in place of `NEWEST-ID`, and the ID of the one to restore,
+often the same, in place of `RESTORE-ID`. The data volume that is removed is the new, empty server's,
+and only once the log is in place. Both archives hold everything, unencrypted, so the last line removes them.
+
 ```sh
 umask 077
-docker compose run --rm backup snapshots                                   # the newest, and the one to restore
+docker compose run --rm backup snapshots
 docker compose run --rm -T backup dump NEWEST-ID /taskto.tar > taskto-newest.tar
-docker compose run --rm -T backup dump RESTORE-ID /taskto.tar > taskto-restore.tar   # often the same one
+docker compose run --rm -T backup dump RESTORE-ID /taskto.tar > taskto-restore.tar
 docker compose down
 docker compose run --rm -T taskto restore-removals-log -set-aside - < taskto-newest.tar
-docker volume rm taskto_data              # the new, empty server's, only once the log is in place
+docker volume rm taskto_data
 docker compose run --rm -T taskto restore - < taskto-restore.tar
 docker compose up -d
-rm taskto-newest.tar taskto-restore.tar   # they hold everything, unencrypted
+rm taskto-newest.tar taskto-restore.tar
 ```
 
 `taskto restore-removals-log` writes only the log directory, needs the server stopped, and never
@@ -2948,7 +2997,11 @@ start on a new, empty `cli-homes` volume: the roll back below says how.
 ```sh
 docker compose exec -T taskto taskto backup - > before-v0.2.0.tar.gz
 git fetch --tags && git checkout v0.2.0
-# in .env: TASKTO_VERSION=v0.2.0
+```
+
+Set `TASKTO_VERSION=v0.2.0` in `.env`, then:
+
+```sh
 docker compose up -d --build
 docker compose logs taskto | grep 'applied migration'
 ```
@@ -2982,7 +3035,7 @@ before anything starts. That backup is the only one that matches the kept volume
 together.
 
 ```sh
-HOMES=0   # 1: back to a version from before account homes, in container mode
+HOMES=0
 bash -euo pipefail -s "$HOMES" <<'EOF'
 if [ "$1" = 1 ]; then PROFILE="--profile cli"; else PROFILE=""; fi
 if [ "$1" = 1 ]; then
@@ -3196,7 +3249,7 @@ never over an interrupted or stopped update.
    dry runs, changed tags, and images Docker refuses to remove can remain. It logs each removal;
    it never prunes all unused images. No image cleanup runs on a blocked or failed update.
 
-**What operators see.** Server admin → Updates and backups shows the operators (the admins of the workspace the
+**What operators see.** Server admin → Server health → Updates and backups shows the operators (the admins of the workspace the
 server's setup made, who run it; an admin of a workspace someone made later doesn't see it)
 the version the server runs, the version on record in `.env`, the updater's channel and hold,
 its last run and last change (the result, when, the versions, a reason, whether it made a
@@ -3264,7 +3317,7 @@ run again from it (or a newer version), the host has no check timer and its upda
 
 ### Update now
 
-Server admin → Updates and backups has an **Update now** button for the operators. It asks the host's updater to
+Server admin → Server health → Updates and backups has an **Update now** button for the operators. It asks the host's updater to
 do what its nightly run would do, now: install the newest version of its configured channel,
 with the same checks, the backup and the way back. It is a request, and **the request carries
 nothing**: no version, no repository, no flag. A compromised server can ask for an update to

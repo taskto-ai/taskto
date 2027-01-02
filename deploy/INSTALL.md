@@ -14,7 +14,8 @@ How to follow it:
 - Run the steps in order. Each step has a **Run** block and a **Check** block. Go on only
   when the check prints `OK`. When a check fails, stop and report what it printed.
 - Every step can be run again safely. To resume, start at the first step whose check fails.
-- Blocks run **on your machine** (bash or zsh), in a checkout of this repository. The ones that act on
+- Blocks run **on your machine**, in a checkout of this repository. Paste each one whole, into bash or
+  zsh (the default on a Mac), with no shell setting to change. The ones that act on
   the VM pipe a script through `vm`, which runs it as root over SSH (defined in step 0).
   Each block starts with `. ~/.config/taskto-install.env`, so it works in a fresh shell.
 - Inside a `vm` script, give `</dev/null` to any command that could read its input
@@ -45,7 +46,7 @@ here is a secret. The published images are public, so no token is needed to pull
 | `TASKTO_SSH` | `deploy@203.0.113.10` | How you SSH to the VM. That user needs passwordless `sudo`. |
 | `TASKTO_MODE` | `caddy` | `caddy`, `traefik` or `local-proxy` (above). |
 | `TASKTO_DOMAIN` | `tasks.example.com` | The public hostname. |
-| `TASKTO_VERSION` | `v0.2.0` or a full 40-character commit SHA | The image tag to install. It must be published (see [Images](#images)), and be a commit of this repository. |
+| `TASKTO_VERSION` | `v0.1.0` or a full 40-character commit SHA | The image tag to install: normally the newest on the [releases page](https://github.com/taskto-ai/taskto/releases). It must be published (see [Images](#images)), and be a commit of this repository. |
 | `TASKTO_REGISTRY` | `ghcr.io/taskto-ai` | Where the images are: the registry host and the organisation that publishes them, with no trailing `/`. Change it only for a fork or a private registry. |
 | `TASKTO_ADMIN_EMAIL` | `owner@example.com` | The first account, the owner and admin of the first workspace. |
 | `TASKTO_ADMIN_NAME` | `Owner` | Their name. |
@@ -63,15 +64,27 @@ here is a secret. The published images are public, so no token is needed to pull
 | `TASKTO_UPDATE_AT` | `04:30` | When the nightly update starts, `HH:MM` in UTC, spread by up to half an hour. Leave an hour or more after the nightly backup. With hourly backups no time is clear of them: an update that stops a running backup only makes it be tried again. |
 | `TASKTO_UPDATE_REPO` | `taskto-ai/taskto` | The GitHub repository the updater reads releases from, `OWNER/NAME`. Change it only for a fork. |
 
-The sizes are for a VM of 4 cores and 12 GB, which leaves the server what it needs: its own
-process, the agent runtime and, while someone dictates, the speech model (about 1.2 GB).
+The sizes in the table are for a VM of 4 cores and 12 GB. The rest is the server's: its own
+process, the agent runtime and, while someone dictates, the speech model (about 1.2 GB). For
+another VM, start from these:
+
+| VM | `TASKTO_CLI_WORKER_MEMORY` | `TASKTO_CLI_WORKER_CPUS` |
+|---|---|---|
+| 6 GB, 2 to 4 cores (the smallest step 2 accepts) | `3g` | `2`, or `1` with 2 cores |
+| 8 GB, 4 cores | `4g` | `2` |
+| 12 GB, 4 cores | `6g` | `3` |
+
+They are caps, not reservations: half the memory, and at least one core left for the server. With
+`3g`, expect a few coding agents or browsers at once, not a whole team's. To change them later,
+edit the inputs and run steps 0, 1, 6 and 9 again.
 
 ## Images
 
-CI publishes four public images (`.github/workflows/images.yml`,
+CI publishes five public images (`.github/workflows/images.yml`,
 [docs/install.md](../docs/install.md#prebuilt-images)):
-`<registry>/taskto`, `<registry>/taskto-cli-worker`, `<registry>/taskto-terminal` and
-`<registry>/taskto-backup`. A
+`<registry>/taskto`, `<registry>/taskto-cli-worker`, `<registry>/taskto-terminal`,
+`<registry>/taskto-backup` and `<registry>/taskto-oauth-broker`. This install uses the first four;
+the last is a separate service that it doesn't need ([docs/oauth-broker.md](../docs/oauth-broker.md)). A
 commit on `main` is tagged with its full SHA, a release with its version tag, and a tag is
 never pushed twice, so `TASKTO_VERSION` always means the same image. They are amd64 only.
 To see what is published, look at the organisation's **Packages** page on GitHub, or at the
@@ -98,7 +111,7 @@ mkdir -p ~/.config && umask 077 && cat > ~/.config/taskto-install.env <<'EOF'
 TASKTO_SSH=deploy@203.0.113.10
 TASKTO_MODE=caddy
 TASKTO_DOMAIN=tasks.example.com
-TASKTO_VERSION=v0.2.0
+TASKTO_VERSION=v0.1.0
 TASKTO_REGISTRY=ghcr.io/taskto-ai
 # Only for a private registry (see Images); empty for the public images:
 TASKTO_REGISTRY_USER=
@@ -276,8 +289,7 @@ EOF
 ```
 
 In `traefik` mode the DNS name points at Traefik, so it isn't checked here. For a VM with
-4 cores and 12 GB the sizes in the inputs fit; on a smaller one, lower
-`TASKTO_CLI_WORKER_MEMORY` and `TASKTO_CLI_WORKER_CPUS`.
+4 cores and 12 GB the sizes in the inputs fit; for a smaller one, [Inputs](#inputs) has a table.
 
 ## Step 3: system updates
 
@@ -833,27 +845,92 @@ EOF
 made by this install, and anyone who could read the VM as root had it, so the owner
 replaces it at once. Tell them to:
 
-1. read it themselves, on the VM (they run this, not you):
+1. read it themselves, on the VM (they run this, not you, with the install's `TASKTO_SSH` in place
+   of `deploy@203.0.113.10`):
 
    ```sh
-   ssh <TASKTO_SSH> sudo cat /etc/taskto/admin-password
+   ssh deploy@203.0.113.10 sudo cat /etc/taskto/admin-password
    ```
 
 2. sign in at `https://TASKTO_DOMAIN` with `TASKTO_ADMIN_EMAIL` and that password;
-3. in **Settings → Password**, change it to one of their own, kept in their password
+3. in **Settings → Security**, change it to one of their own, kept in their password
    manager. The generated one stops working, and any other session is signed out;
 4. delete the file:
 
    ```sh
-   ssh <TASKTO_SSH> sudo rm /etc/taskto/admin-password
+   ssh deploy@203.0.113.10 sudo rm /etc/taskto/admin-password
    ```
 
-If they lose their password later, another admin makes them a reset link (**Settings →
-Members → Reset link**, [api.md](../docs/api.md#passwords)). The server has no other way
+If they lose their password later, another admin makes them a reset link (**Workspace admin →
+Members**, then **Create password reset link** for that person, [api.md](../docs/api.md#passwords)). The server has no other way
 back into an account, so an owner who is the only admin should make a second one.
 
 Everyone else joins by invitation from the owner (Workspace admin → Members). There is no open
-sign-up.
+sign-up. Read the next section before sending the first invitation.
+
+### Before inviting people: chats already use an outside AI service
+
+**Chats work as soon as the owner signs in, before anyone connects an AI service.** This install
+turns the coding agents on (`TASKTO_CLI_WORKERS=container`, step 6), and one of them, OpenCode,
+offers free models that need no account and no key. They run on OpenCode's own service on the
+internet, not on your server. Unless you gave the server a model of its own in a
+[providers file](../docs/install.md#models), a new chat starts on them, for every member who hasn't
+chosen another default. Connecting an AI service doesn't change that by itself: people have to
+choose it in the chat or as their default.
+
+Home's setup list therefore shows **Connect an AI service** as done. It means that a model can
+answer, not that you connected one.
+
+**What is sent there**, for each message in such a chat:
+
+- the message, and earlier messages when OpenCode has no session to continue;
+- the instructions of the agent profile chosen for the chat, and a note about the files it has;
+- whatever the agent reads while it works: documents, cards and records it looks up, files it
+  opens, web pages and the output of commands. It can look up what the chat's owner can read,
+  without the paths [hidden from agents](../docs/cli-files.md#private-hidden-from-every-agent).
+
+TaskTo asks for OpenCode's default model and doesn't choose which model that is or which company
+runs it. What the service keeps, and for how long, is in OpenCode's own terms: read them before people
+put anything confidential in a chat. The server's egress settings don't cover this traffic, which
+leaves from the coding agents' container.
+
+**To turn it off in a workspace**, sign in as its admin, open **Workspace admin → Agent policy**, and
+in **Models the agent may use** list the models you do allow, one per line, without
+`cli-opencode/default`. For example, for Claude Code and Codex only:
+
+```text
+cli-claude/default
+cli-claude/opus
+cli-claude/sonnet
+cli-claude/haiku
+cli-codex/default
+```
+
+- An empty list allows every model, OpenCode's free ones included.
+- A model of an AI service that you connected is `ws<workspace number>-<service name>/<model>`, such
+  as `ws1-acme/small`.
+- It applies from the next message, in chats that already exist too.
+- Each workspace has its own list, and a new one starts with none. `TASKTO_WORKSPACE_CREATION=off`
+  keeps people from making more ([who may create one](../docs/install.md#who-may-create-a-workspace)).
+- **Don't allow a person's own Coding agents sign-in**, on the same page, isn't enough: a person's
+  first message to the free models still goes through.
+
+**To turn it off on the whole server**, turn off every coding agent, and the agent browser with
+them, once step 13 has passed:
+
+```sh
+. ~/.config/taskto-install.env
+vm <<'EOF'
+cd /srv/taskto
+sed -i 's/^TASKTO_CLI_WORKERS=.*/TASKTO_CLI_WORKERS=/' .env
+docker compose up -d --no-build --pull never --wait --wait-timeout 300
+EOF
+```
+
+Chats then need an AI service that you connect, and the setup list shows that step as open. Step 6
+writes the setting back, so run this again after it. The checks of steps 6 and 13 expect the coding
+agents on, and fail while they are off. An operator can turn them on again in **Server admin → AI and
+voice → Agents and tools**.
 
 ## Step 12: the agent safety rules, in the running containers
 
@@ -943,7 +1020,46 @@ Read the listening addresses it prints: anything you don't expect is a finding.
 through (the default), not buffer responses, add HSTS
 (`Strict-Transport-Security: max-age=31536000`) and redirect HTTP to HTTPS.
 
-**Check**, on your machine:
+With Traefik's file provider, this does all of it. Put it in the directory Traefik watches
+(`--providers.file.directory`), with your domain, your `TASKTO_LAN_IP` in `url`, and the names of
+your own entry points (`web` for port 80, `websecure` for 443) and certificate resolver:
+
+```yaml
+http:
+  routers:
+    taskto:
+      rule: Host(`tasks.example.com`)
+      entryPoints: [websecure]
+      service: taskto
+      middlewares: [taskto-hsts]
+      tls:
+        certResolver: letsencrypt
+    taskto-http:
+      rule: Host(`tasks.example.com`)
+      entryPoints: [web]
+      service: taskto
+      middlewares: [taskto-https]
+  middlewares:
+    taskto-hsts:
+      headers:
+        stsSeconds: 31536000
+    taskto-https:
+      redirectScheme:
+        scheme: https
+        permanent: true
+  services:
+    taskto:
+      loadBalancer:
+        servers:
+          - url: http://10.0.0.20:80
+```
+
+Traefik passes `Host`, the client's address and WebSockets on by itself, and doesn't buffer unless a
+middleware tells it to.
+
+**Check**, on your machine. It also tries the login limit through the proxy: ten failed logins for a
+made-up address answer `401`, and the eleventh `429`. That uses 11 of your own address's 30 failed
+attempts for 15 minutes; the owner's account isn't touched.
 
 ```sh
 . ~/.config/taskto-install.env
@@ -954,9 +1070,6 @@ echo "$h"
 printf '%s' "$h" | grep -q "\"version\":\"$TASKTO_VERSION\"" || fail "the public address serves another version"
 curl -sSI --max-time 20 "https://$TASKTO_DOMAIN/" | grep -qi '^strict-transport-security: max-age=' || fail "no HSTS header"
 curl -sSI --max-time 20 "http://$TASKTO_DOMAIN/" | grep -qE '^HTTP/[0-9.]+ 30[18]' || fail "http:// doesn't redirect to https://"
-# The login limit, through the proxy: 10 failures for a made-up address from one client
-# answer 401, the 11th 429. It costs your address 11 of its 30 failed attempts for 15
-# minutes; the owner's own address isn't touched (the limit per email is per email).
 email="limit-check-$(date +%s)@example.invalid"
 codes=""
 for i in $(seq 1 11); do
@@ -989,7 +1102,16 @@ UTC and retries a failed night hourly, six times, or as often as `TASKTO_BACKUP_
 `$TASKTO_BACKUP_DIR` on your machine; the owner puts both in their password manager. Without
 the password nobody can read the backups, and if the VM is lost, so is its copy.
 
-**Run**:
+**The backup host's certificate.** For an `https://` repository, the backup host needs its
+certificate in place before its first start: [docs/install.md](../docs/install.md#tls-on-the-backup-host)
+has the commands. It must be one that public authorities sign (Let's Encrypt, for example), since
+this install has no place for a private authority's.
+
+**Run**: it first checks that the VM's settings agree with `$TASKTO_BACKUP_DIR` about a client
+certificate, in Compose (step 6) and in the schedule's container (step 9), and changes nothing until
+they do. Each file then goes to the VM as `<file>.new`, and they are switched in together once all of
+them are there, so a failed copy leaves the files the backups use as they were. Without a client
+certificate here, none is left on the VM.
 
 ```sh
 . ~/.config/taskto-install.env
@@ -999,9 +1121,6 @@ else
   (umask 077; [ -s "$TASKTO_BACKUP_DIR/password" ] || openssl rand -base64 32 > "$TASKTO_BACKUP_DIR/password")
   files="repository password" cert=off ok=yes
   [ ! -e "$TASKTO_BACKUP_DIR/client.pem" ] || { files="$files client.pem"; cert=on; }
-  # Whether restic is given a client certificate, in Compose's settings (step 6) and in the
-  # schedule's container (step 9; stopped or not). One added or removed since needs steps 1,
-  # 6 and 9 first: nothing is copied or removed until both agree with this directory.
   inuse=$(vm <<'EOF'
 cd /srv/taskto
 cfg=$(docker compose config --format json | jq -r '.services["backup-schedule"].environment.RESTIC_TLS_CLIENT_CERT // empty')
@@ -1016,8 +1135,6 @@ EOF
   elif [ "$inuse" != "$cert/$cert" ]; then
     echo "FAIL: client.pem was added or removed since steps 1, 6 and 9 ran: run them again, then this step"; ok=no
   fi
-  # Each file goes to the VM as <file>.new first. Only once all of them are there are they
-  # switched in together, so a failed copy leaves the set the backups use as it was.
   for f in $(printf '%s\n' "$files"); do
     [ "$ok" = yes ] || break
     ssh -o BatchMode=yes "$TASKTO_SSH" \
@@ -1025,8 +1142,6 @@ EOF
       < "$TASKTO_BACKUP_DIR/$f" || { echo "FAIL: copying $f to the VM"; ok=no; }
   done
   if [ "$ok" = yes ]; then
-    # Switched in with one call. No client certificate here, and none recorded: none is left
-    # on the VM either.
     { echo 'cd /srv/taskto/backup'
       for f in $(printf '%s\n' "$files"); do echo "mv $f.new $f"; done
       [ "$cert" = on ] || echo 'rm -f client.pem'
@@ -1034,7 +1149,6 @@ EOF
   else
     echo 'rm -f /srv/taskto/backup/*.new' | vm || true
   fi
-  # The files are in place.
   [ "$ok" = yes ] && vm <<'EOF'
 cd /srv/taskto
 # The repository is created the first time. One that is there already (a reinstall) is
@@ -1104,8 +1218,8 @@ echo OK
 EOF
 ```
 
-Admins also see the last backup, the last error and the next backup in **Settings →
-About**. Point the owner's monitoring at `https://TASKTO_DOMAIN/healthz/backup`: it answers
+The server's operators (the admins of its first workspace) also see the last backup, the last error
+and the next backup in **Server admin → Server health → Updates and backups**. Point the owner's monitoring at `https://TASKTO_DOMAIN/healthz/backup`: it answers
 `503` once a night is missed ([docs/install.md](../docs/install.md#every-night-retried-and-watched)),
 or within hours with `TASKTO_BACKUP_EVERY` ([when](../docs/install.md#every-hour-instead)).
 
@@ -1126,7 +1240,7 @@ version that changes the worker's firewall, and an update that was interrupted o
 gets the Docker socket. With `TASKTO_UPDATE_CHANNEL=off` this step removes the timer and the
 request path unit and keeps the script, for `taskto-update --to`, when `TASKTO_VERSION` has one.
 
-It also makes **Update now** work (Server admin → Updates and backups, for the server's operators; [docs/install.md](../docs/install.md#update-now)):
+It also makes **Update now** work (Server admin → Server health → Updates and backups, for the server's operators; [docs/install.md](../docs/install.md#update-now)):
 a systemd path unit, `taskto-update-request.path`, starts `taskto-update --requested` when the
 server puts its request, one small file, in `/var/lib/taskto-update/request`, the one directory
 of the updater's that `compose.yaml` mounts into the server read-write (and that
@@ -1147,7 +1261,7 @@ Follow the [same-host guide](same-host.md) for the proxy network and the install
 steps to use on an existing host.
 
 **This step is required again on a VM set up before the release that added the update status
-to Server admin → Updates and backups.** The updater is a script of the VM, and its timer runs the copy that is
+to Server admin → Server health → Updates and backups.** The updater is a script of the VM, and its timer runs the copy that is
 there; updating the server (by hand, or by an older updater) never updates it, and an updater
 that predates the status never writes one, so the page says "the updater on this host is too
 old to report". For that release: set `TASKTO_VERSION` in `~/.config/taskto-install.env` to it
@@ -1155,8 +1269,8 @@ old to report". For that release: set `TASKTO_VERSION` in `~/.config/taskto-inst
 newer one), and run this step's Run and Check from a checkout of it. The Run ends by writing
 the first status at once (`taskto-update --publish-status` on the VM, which looks for no
 update and changes nothing), so the page doesn't wait for the next night; to do only that by
-hand, run `sudo taskto-update --publish-status`. Afterwards each run writes it, and Settings →
-About (for the server's operators) shows it.
+hand, run `sudo taskto-update --publish-status`. Afterwards each run writes it, and the same page
+shows it to the server's operators.
 
 **This step is required again, too, on a VM set up before the release that added Update now:** it
 installs the request path unit and makes the request directory, and until it is run the button
@@ -1165,13 +1279,14 @@ says the host can't take a request yet.
 It also installs **the check for a newer version**: `taskto-update-check.timer` runs
 `taskto-update --check` every six hours, which chooses the version a run would install (the same
 channel, the same rules, `manual-upgrade` included), pulls no image, changes nothing, and
-publishes what it found, so Server admin → Updates and backups says "Update available" with the release notes
+publishes what it found, so Server admin → Server health → Updates and backups says "Update available" with the release notes
 before the nightly run (or Update now) installs it. **This step is required again on a VM set up
 before the release that added it**: until then the page shows no available update.
 
 **Run**: every file is taken out of git and checked before anything is sent, so a version
 without the script never puts an empty file on the VM. Such a version is only for
-`TASKTO_UPDATE_CHANNEL=off`, and the step is then skipped.
+`TASKTO_UPDATE_CHANNEL=off`, and the step is then skipped. The units of the check for a newer version
+came later than the rest: a version without them installs without them.
 
 ```sh
 . ~/.config/taskto-install.env
@@ -1179,15 +1294,13 @@ if ! git cat-file -e "${TASKTO_VERSION}:deploy/taskto-update.sh" 2>/dev/null; th
   [ "${TASKTO_UPDATE_CHANNEL:-}" = off ] || { echo "FAIL: $TASKTO_VERSION has no deploy/taskto-update.sh: update by hand to a version that has it (the Updates section below, \"By hand\"), or set TASKTO_UPDATE_CHANNEL=off"; false; }
   echo "SKIP: $TASKTO_VERSION predates the updater and updates are off"
 else
-  # On the left of && a subshell's set -e is off: every step that can fail exits on its own.
   (
   set -e
   d=$(mktemp -d) || exit 1
   trap 'rm -rf "$d"' EXIT
   for f in taskto-update.sh taskto-update.service taskto-update.timer taskto-update-request.service taskto-update-request.path taskto-update-check.service taskto-update-check.timer; do
     case $f in
-    # The check's units came later than the rest: a version without them installs without them.
-    taskto-update-check.*) git cat-file -e "${TASKTO_VERSION}:deploy/$f" 2>/dev/null || { echo "NOTE: $TASKTO_VERSION has no deploy/$f: no check timer (Server admin → Updates and backups shows no available update)"; continue; } ;;
+    taskto-update-check.*) git cat-file -e "${TASKTO_VERSION}:deploy/$f" 2>/dev/null || { echo "NOTE: $TASKTO_VERSION has no deploy/$f: no check timer (Server admin → Server health → Updates and backups shows no available update)"; continue; } ;;
     esac
     git show "${TASKTO_VERSION}:deploy/$f" > "$d/$f" || exit 1
     [ -s "$d/$f" ] || { echo "FAIL: deploy/$f of $TASKTO_VERSION is empty"; exit 1; }
@@ -1217,8 +1330,8 @@ else
   systemctl enable --now taskto-update-request.path >/dev/null 2>&1
   [ ! -e /etc/systemd/system/taskto-update-check.timer ] || systemctl enable --now taskto-update-check.timer >/dev/null 2>&1
 fi
-# Last, so that it sees the path unit: the first status for Server admin → Updates and backups, which says whether this host can take a request.
-/usr/local/sbin/taskto-update --publish-status || echo "WARN: the first status for Server admin → Updates and backups wasn't written (the lines above say why)"
+# Last, so that it sees the path unit: the first status for Server admin → Server health → Updates and backups, which says whether this host can take a request.
+/usr/local/sbin/taskto-update --publish-status || echo "WARN: the first status for Server admin → Server health → Updates and backups wasn't written (the lines above say why)"
 # And what is available next, at once rather than at the check timer's next run (it pulls and changes nothing).
 [ "${TASKTO_UPDATE_CHANNEL:-release}" = off ] || [ ! -e /etc/systemd/system/taskto-update-check.timer ] || /usr/local/sbin/taskto-update --check || echo "WARN: the first look for a newer version failed (the lines above say why); the timer tries again"
 EOF
@@ -1345,18 +1458,20 @@ on the VM: a [ntfy](https://ntfy.sh) topic, a Slack-compatible (Slack, Mattermos
 or any other webhook. The updater POSTs it a small JSON body, `{"result","from","to","reason",
 "backup","text"}`, on every outcome but up-to-date, skipped and a dry run, best effort and with
 a short timeout, and a failed notification never changes what the run did. The address may be
-a secret, so it is a file only root reads, never a command-line argument; on the VM:
+a secret, so it is a file only root reads, never a command-line argument. On the VM, make the file,
+then write the address in it as its one line, such as `https://ntfy.sh/your-topic`:
 
 ```sh
 sudo install -m 600 -o root -g root /dev/null /etc/taskto/update-notify-url
-sudoedit /etc/taskto/update-notify-url   # the one line: https://ntfy.sh/your-topic
+sudoedit /etc/taskto/update-notify-url
 ```
 
 Use an `https://` address: an `http://` one (accepted, for a receiver on a network you trust)
 sends the address, secret included, and the message in the clear. It is optional, so no check here depends on it; the format is in
 [docs/install.md](../docs/install.md#when-an-update-fails).
 
-**Update now.** Server admin → Updates and backups has an Update now button for the server's operators. It asks
+**Update now.** Server admin → Server health → Updates and backups has an Update now button for the server's operators. When nothing needs
+attention it is inside the closed row **Software is up to date**: open the row. It asks
 the updater above for one run, now, with no version: the newest of the channel, under the same
 gates as the nightly run (a hold, `manual-upgrade`, an interrupted or stopped update, the
 channel off), with the same backup and the same way back. The server only writes a request file
@@ -1367,7 +1482,7 @@ restarts during the update, and the page reconnects.
 
 To hold updates for a while, make `/etc/taskto/update.hold` on the VM (`touch`), and remove it
 to go on. The last run's result is in `/var/lib/taskto-update/status.json`, each run's line
-in `journalctl -u taskto-update`, and the server's operators see it in **Server admin → Updates and backups** (a
+in `journalctl -u taskto-update`, and the server's operators see it in **Server admin → Server health → Updates and backups** (a
 structured copy, codes and versions only, in `/var/lib/taskto-update/public/`, which the server
 mounts read-only). To run one by hand: `sudo taskto-update`, or `sudo
 taskto-update --to vX.Y.Z`. What the updater leaves to a person, and what to do then, is in
@@ -1513,7 +1628,7 @@ refuses an older version than the one running.
 **An updater from before it could add a volume** (`grep -q volumes_ok
 /usr/local/sbin/taskto-update` finds nothing) refuses every version that has the
 [removals log](../docs/install.md#the-removals-log), whose volume `taskto_removals-log` it doesn't
-find: Server admin → Updates and backups says the new version's Compose settings couldn't be used
+find: Server admin → Server health → Updates and backups says the new version's Compose settings couldn't be used
 with this install, and `journalctl -u taskto-update -u taskto-update-request` names the volume. An
 update never replaces the updater itself, so do this once, on the VM: make the volume, empty, as
 Compose would,
@@ -1716,7 +1831,7 @@ the one that failed (a failed release isn't tried again by itself, but a newer o
 
 Steps 15 and 17 set them up and prove a restore. After that:
 
-- The schedule runs by itself; admins see how it does in **Server admin → Updates and backups**, and
+- The schedule runs by itself; admins see how it does in **Server admin → Server health → Updates and backups**, and
   `/healthz/backup` answers `503` once a night, or with `TASKTO_BACKUP_EVERY` an interval, is missed. An update pulls the new backup image
   with the others (the updater does, or step 7), and restarts the schedule on it (the updater's
   `docker compose up`, or step 9). The updater's own backups in `/var/backups/taskto` are

@@ -11,7 +11,7 @@ import (
 func rollbackScript(t *testing.T) string {
 	t.Helper()
 	guide := readRepoFile(t, "docs/install.md")
-	start := strings.Index(guide, "HOMES=0   # 1: back")
+	start := strings.Index(guide, "HOMES=0\nbash -euo pipefail")
 	if start < 0 {
 		t.Fatal("the rollback's script isn't in docs/install.md")
 	}

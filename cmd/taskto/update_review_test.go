@@ -914,7 +914,7 @@ func TestTheInstallGuidesRollbackStopsWhenTheCopyFails(t *testing.T) {
 		t.Skip("needs bash")
 	}
 	guide := readRepoFile(t, "docs/install.md")
-	start := strings.Index(guide, "HOMES=0   # 1: back")
+	start := strings.Index(guide, "HOMES=0\nbash -euo pipefail")
 	end := strings.Index(guide[start:], "\nEOF\n") + start + len("\nEOF\n")
 	if start < 0 || end <= start {
 		t.Fatal("the rollback's script isn't in docs/install.md")

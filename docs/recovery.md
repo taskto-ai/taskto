@@ -121,8 +121,10 @@ If its disk still works, take the last backup, with the server stopped. It holds
 
 ```sh
 docker compose run --rm -T backup-schedule -now
-docker compose run --rm backup snapshots     # the newest is from a moment ago
+docker compose run --rm backup snapshots
 ```
+
+The newest must be from a moment ago.
 
 If that fails (the backup host doesn't answer, say), don't go on without it. Write the backup to a
 file, copy the file to your machine, and use it in step 4 as `newest.tar`:
@@ -181,10 +183,10 @@ have one of the three proofs.
 
 The old machine may come back, and would then add its backups beside the new server's. Do this after
 the last backup above, not before it. On the [backup host](install.md#1-the-backup-host), give the
-server's user a new password:
+server's user, the same one, a new password:
 
 ```sh
-docker compose exec rest-server create_user taskto   # the same user; asks for the new password
+docker compose exec rest-server create_user taskto
 docker compose restart rest-server
 ```
 
@@ -269,9 +271,10 @@ docker compose run --rm -T backup snapshots </dev/null
 Take the ID of the lost server's newest snapshot, and look at its time: what was written after it is
 lost. Use the ID and not `latest`, so there is no doubt later about what you restored. The disk needs
 room for the archive and the data, about twice the data's size, and once more for a second archive.
+Put the newest snapshot's ID in place of `0123abcd`.
 
 ```sh
-NEWEST=0123abcd                              # the newest snapshot's ID
+NEWEST=0123abcd
 docker compose run --rm -T backup dump "$NEWEST" /taskto.tar </dev/null > /root/recovery/newest.tar && echo FETCHED
 tar --occurrence=1 -xOf /root/recovery/newest.tar taskto-backup.json; echo
 docker compose config --images taskto
@@ -291,12 +294,13 @@ to use, whichever data you restore.
 
 **Do you have the proof of step 2?** This is the last moment to ask before a second server exists.
 
-First the removals log, always from the newest snapshot, then the data:
+First the removals log, always from the newest snapshot, then the data. For an older snapshot, set
+`RESTORE` to `/root/recovery/restore.tar`:
 
 ```sh
 set -o pipefail
 cd /srv/taskto
-RESTORE=/root/recovery/newest.tar            # or /root/recovery/restore.tar, for an older one
+RESTORE=/root/recovery/newest.tar
 docker compose run --rm --no-deps -T taskto restore-removals-log - < /root/recovery/newest.tar
 docker compose run --rm --no-deps -T taskto restore -verify -require-sealed - < "$RESTORE" 2>&1 \
   | tee /root/recovery/restore.log && echo RESTORED
